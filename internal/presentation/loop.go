@@ -27,10 +27,16 @@ func Denial(d event.Denied) string {
 	return brick.fail().Bold(true).Render("⛔ DANGER · " + Plain(fmt.Sprintf("denied %s %s: %s", d.Tool, d.Target, d.Reason)))
 }
 
+// Disagreement is where a report and spec.md differed, as one line of output.
+func Disagreement(r loop.Record) string {
+	return warnStyle.Render(Plain(fmt.Sprintf("iteration %d · spec.md is taken over the report: %s", r.Iteration, r.Disagreement)))
+}
+
 // Iteration is how one iteration of a loop ended, as one line of output.
 func Iteration(r loop.Record) string {
 	parts := []string{fmt.Sprintf("iteration %d", r.Iteration), string(r.Outcome)}
-	for _, s := range []string{r.Task, r.Summary, r.Error} {
+	// The task is the one spec.md bears out, whatever the report named.
+	for _, s := range []string{r.Worked, r.Summary, r.Error} {
 		if s != "" {
 			parts = append(parts, Plain(s))
 		}

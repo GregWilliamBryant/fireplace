@@ -38,6 +38,32 @@ after the grace period, since a process it left behind can hold the output open.
 A missing or invalid report is recorded as `unknown` with the reason, and the loop
 carries on.
 
+## Status
+
+`fp` reads `spec.md` when an iteration starts and ends, and again each second
+while the header is pinned. Tasks are the marked list items under `## Tasks`;
+only those with a `T<n>` identifier can be shown or counted.
+
+- Each iteration counts as one attempt, and all its time, against at most one
+  task (`worked` in the log).
+- That task is the report's, if `spec.md` shows it underway (`[P]` or `[C]`) or
+  its marker moved in the iteration. Otherwise `spec.md` decides: a task whose
+  marker moved (one still underway first), else the one underway.
+- A report that differs from `spec.md`, on the task or on completion, is logged
+  as `disagreement` and printed. A task merely added to the list has not moved.
+- The header shows the task underway, preferring the one last worked on. An
+  iteration under way counts as an attempt on it.
+- The report needs no field for the header beyond the task and outcome.
+- Spec time is the sum of iteration times, not time since the first run.
+
+Attempts and times are totalled from `loop.jsonl`, so there is no second store.
+Moving or deleting the log resets them.
+
+On a terminal the header is pinned above the latest output, which is all printed
+when the run ends. The display reads no input and handles no signals, so Ctrl-C
+behaves as it does without it. Otherwise the header is printed as a line at the
+start and end of each iteration.
+
 ## Files
 
 Both are under `.local/tools/fireplace/`, which an unattended agent may not write.

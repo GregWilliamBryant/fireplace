@@ -6,6 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+
+	"github.com/charmbracelet/x/term"
 
 	"fireplace/internal/claude"
 	"fireplace/internal/communication"
@@ -15,8 +18,14 @@ import (
 	"fireplace/internal/presentation"
 )
 
-// runSpec loops over the spec until it is Complete, printing a line at each
-// iteration boundary and for every refused tool call.
+// isTerminal reports whether out can hold a pinned header.
+func isTerminal(out io.Writer) bool {
+	f, ok := out.(*os.File)
+	return ok && term.IsTerminal(f.Fd()) && os.Getenv("TERM") != "dumb"
+}
+
+// runSpec loops over the spec until it is Complete, showing where it stands and
+// printing a line for each iteration and every refused tool call.
 func runSpec(ctx context.Context, out io.Writer, dir, name string, limit int) error {
 	spec, err := loop.Find(dir, name)
 	if err != nil {
@@ -31,27 +40,39 @@ func runSpec(ctx context.Context, out io.Writer, dir, name string, limit int) er
 	cfg.Schema = loop.Schema()
 	appended := communication.Protocol(communication.Unattended, true) + "\n\n" + communication.Loop()
 
-	line := func(format string, args ...any) { _, _ = fmt.Fprintf(out, format+"\n", args...) }
+	var display presentation.LoopDisplay
+	line := func(format string, args ...any) { display.Print(fmt.Sprintf(format, args...)) }
 	observe := func(e event.Event) {
 		if denied, ok := e.(event.Denied); ok {
 			line("%s", presentation.Denial(denied))
 		}
 	}
-	engine := loop.Engine{
-		Spec:  spec,
-		Limit: limit,
-		Agent: loop.AgentFunc(func(ctx context.Context, turn string) (json.RawMessage, error) {
-			return claude.Iterate(ctx, cfg, appended, dir, turn, observe)
-		}),
-		Started: func(r loop.Request) { line("iteration %d/%d · %s", r.Iteration, r.Limit, spec.Name) },
-		Ended:   func(r loop.Record) { line("%s", presentation.Iteration(r)) },
-	}
-	result, err := engine.Run(ctx)
-	if err != nil {
+	var result loop.Result
+	var runErr error
+	err = presentation.ShowLoop(out, isTerminal(out), func(shown presentation.LoopDisplay) {
+		display = shown
+		engine := loop.Engine{
+			Spec:  spec,
+			Limit: limit,
+			Agent: loop.AgentFunc(func(ctx context.Context, turn string) (json.RawMessage, error) {
+				return claude.Iterate(ctx, cfg, appended, dir, turn, observe)
+			}),
+			Started: display.Running,
+			Ended: func(r loop.Record, s loop.Status) {
+				line("%s", presentation.Iteration(r))
+				if r.Disagreement != "" {
+					line("%s", presentation.Disagreement(r))
+				}
+				display.Ended(s)
+			},
+		}
+		result, runErr = engine.Run(ctx)
+	})
+	if err := errors.Join(runErr, err); err != nil {
 		return err
 	}
 	if result.Ending == loop.EndComplete {
-		line("%s", presentation.Plain(result.String()))
+		_, _ = fmt.Fprintln(out, presentation.Plain(result.String()))
 		return nil
 	}
 	return errors.New(presentation.Plain(result.String()))
