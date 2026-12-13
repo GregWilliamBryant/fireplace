@@ -126,6 +126,7 @@ func (s *Session) pump(ctx context.Context, cmd *exec.Cmd, scanner *bufio.Scanne
 					_ = s.write(reply)
 				}
 				if denied != nil {
+					d.refused(denied.ID)
 					events = append(events, *denied)
 				}
 			}
