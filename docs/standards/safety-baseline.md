@@ -17,11 +17,14 @@ permission system.
 - Pushing to `main` or `master`, including a push that names no branch while one
   of them is checked out, and pushing every branch.
 - Force pushing (`--force-with-lease` is allowed), `git reset --hard`, `sudo`,
-  `doas`, `mkfs`, `dd` to a device, and piping a download into a shell.
+  `doas`, `mkfs`, `dd` to a device.
+- Running a download unread: piped into a shell, or given to a shell, `source`
+  or `eval` as its program, as in `bash <(curl …)` or `sh -c "$(curl …)"`.
 - Reading or changing credential files (`~/.ssh`, `~/.aws`, `~/.gnupg`,
   `~/.kube`, `~/.config/gh`, `~/.git-credentials`, `~/.netrc`, `~/.npmrc`,
   `~/.docker/config.json`). From the shell this covers redirection and the
-  common commands that read, copy, write or remove a named file.
+  common commands that read, copy, write or remove a named file, and the files
+  `curl` and `wget` are told to send or write.
 - Shell commands that cannot be parsed.
 
 ## In a plain Claude session

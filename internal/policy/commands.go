@@ -35,6 +35,7 @@ func (s *shell) run(words []word, standalone bool, at dirs) (succeeded, after di
 	name := strings.TrimSuffix(path.Base(filepath.ToSlash(words[0].text)), ".exe")
 	args := words[1:]
 	s.forbidden(name, args, at)
+	s.runsDownload(name, args)
 	s.mention(name, args)
 
 	if valued, ok := wrappers[name]; ok {
