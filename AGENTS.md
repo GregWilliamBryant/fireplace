@@ -3,6 +3,7 @@
 - Project intent and roadmap: [docs/project/design.md](docs/project/design.md)
 - Engineering standards: [docs/standards/](docs/standards/)
 - Agentic project standards (full text): [docs/standards/agentic-project-standards.md](docs/standards/agentic-project-standards.md)
+- Claude permission protocol: [docs/standards/claude-permissions.md](docs/standards/claude-permissions.md)
 - Agent guidance: [docs/agents/](docs/agents/)
 - Autonomous delivery: [docs/agents/autonomous-loop.md](docs/agents/autonomous-loop.md)
 
