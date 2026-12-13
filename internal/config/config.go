@@ -60,6 +60,35 @@ func overlay(path string, c *Config) error {
 	return nil
 }
 
+// Keep leaves an existing project-local config in place, changing only the
+// claude path if one is given. exists is false if there is none yet.
+func Keep(dir, claudePath string) (path string, exists, changed bool, err error) {
+	path = localPath(dir)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return path, false, false, nil
+	}
+	if err != nil {
+		return path, false, false, err
+	}
+	var settings map[string]json.RawMessage
+	if err := json.Unmarshal(data, &settings); err != nil {
+		return path, true, false, fmt.Errorf("invalid config %s: %w", path, err)
+	}
+	quoted, err := json.Marshal(claudePath)
+	if err != nil || claudePath == "" || string(settings["path"]) == string(quoted) {
+		return path, true, false, err
+	}
+	if settings == nil {
+		settings = map[string]json.RawMessage{}
+	}
+	settings["path"] = quoted
+	if data, err = json.MarshalIndent(settings, "", "  "); err != nil {
+		return path, true, false, err
+	}
+	return path, true, true, writeAtomic(path, append(data, '\n'))
+}
+
 // Save writes the project-local config atomically and returns its path.
 func Save(dir string, c Config) (string, error) {
 	path := localPath(dir)
