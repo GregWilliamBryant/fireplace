@@ -45,15 +45,18 @@ func (d dirs) bounded() dirs {
 // shell walks one command line, keeping the first denial.
 type shell struct {
 	policy *Policy
-	depth  int
-	denial *Decision
+	// confine applies the unattended limits as well as the baseline.
+	confine bool
+	branch  string // switched to earlier in the command
+	depth   int
+	denial  *Decision
 }
 
-func (p *Policy) command(r Request) Decision {
+func (p *Policy) command(r Request, confine bool) Decision {
 	if len(r.Command) > maxLength {
 		return deny("the command is too long to check; put it in a script file")
 	}
-	s := &shell{policy: p}
+	s := &shell{policy: p, confine: confine}
 	s.script(r.Command, dirs{p.directory(r): true})
 	if s.denial != nil {
 		return *s.denial
@@ -61,7 +64,15 @@ func (p *Policy) command(r Request) Decision {
 	return allow()
 }
 
+// deny refuses for an unattended run only.
 func (s *shell) deny(format string, args ...any) {
+	if s.confine {
+		s.forbid(format, args...)
+	}
+}
+
+// forbid refuses for every session.
+func (s *shell) forbid(format string, args ...any) {
 	if s.denial == nil {
 		d := deny(format, args...)
 		s.denial = &d
@@ -76,12 +87,12 @@ func (s *shell) reject(d Decision) {
 
 func (s *shell) script(source string, at dirs) {
 	if s.depth > maxNesting {
-		s.deny("commands are nested too deeply to evaluate")
+		s.forbid("commands are nested too deeply to evaluate")
 		return
 	}
 	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(source), "")
 	if err != nil {
-		s.deny("the command cannot be parsed, so it cannot be checked: %v", err)
+		s.forbid("the command cannot be parsed, so it cannot be checked: %v", err)
 		return
 	}
 	s.statements(file.Stmts, at)
@@ -113,6 +124,9 @@ func (s *shell) statement(st *syntax.Stmt, at dirs) (succeeded, after dirs) {
 		}
 		return succeeded, after
 	case *syntax.BinaryCmd:
+		if (c.Op == syntax.Pipe || c.Op == syntax.PipeAll) && s.downloadToShell(c) {
+			s.forbid("piping a download into a shell runs code nobody has checked; save it and read it first")
+		}
 		switch c.Op {
 		case syntax.AndStmt:
 			xOK, xAfter := s.statement(c.X, at)
@@ -190,6 +204,10 @@ func (s *shell) redirect(r *syntax.Redirect, at dirs) {
 		s.substitutions(r.Hdoc, at)
 	}
 	switch r.Op {
+	case syntax.RdrIn:
+		if w := s.word(r.Word); w.known && w.text != "" {
+			s.disclosure(w, at)
+		}
 	case syntax.RdrOut, syntax.AppOut, syntax.ClbOut, syntax.RdrAll, syntax.AppAll, syntax.RdrInOut:
 		s.target(s.word(r.Word), at, false)
 	case syntax.DplOut:
@@ -273,6 +291,9 @@ var devices = []string{"/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"}
 // repository and unprotected. destructive also refuses directories that hold
 // protected files.
 func (s *shell) target(w word, at dirs, destructive bool) {
+	if !s.confine {
+		return
+	}
 	if slices.Contains(devices, w.text) || strings.HasPrefix(w.text, "/dev/fd/") {
 		return
 	}

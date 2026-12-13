@@ -227,6 +227,10 @@ func FuzzShellNeverPanics(f *testing.F) {
 		f.Fatal(err)
 	}
 	f.Fuzz(func(t *testing.T, command string) {
-		p.Decide(Request{Action: Run, Command: command})
+		r := Request{Action: Run, Command: command}
+		// The unattended policy must deny everything the baseline does.
+		if !p.Baseline(r).Allow && p.Decide(r).Allow {
+			t.Errorf("%q passes unattended but not the baseline", command)
+		}
 	})
 }

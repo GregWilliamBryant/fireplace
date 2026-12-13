@@ -13,6 +13,8 @@ Interactive sessions use `claude.Start` and are not affected. The mechanism is i
 
 ## What is denied
 
+Everything in the [safety baseline](safety-baseline.md), and:
+
 - Writes outside the repository, including through symlinks.
 - Writes to `.claude/settings*.json`, `.claude/hooks/`, `fp`'s config and log,
   `.git/hooks` and `.git/config`, and removal of a directory holding them.
