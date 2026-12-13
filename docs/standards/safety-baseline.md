@@ -43,6 +43,11 @@ with no other tools, and it replies in JSON rather than by exit status. It only
 denies, never allows. If `fp` is not on `PATH` the hook fails without blocking
 and only the deny rules apply.
 
+`fp` shows a hook refusal as danger. It recognises the `fp baseline:` marker on
+the first line of a failed tool result. How Claude words that result, and whether
+the hook behaves as described in a live session, have not yet been verified
+against a running `claude`.
+
 The Claude form of the baseline is generated in `internal/claude/baseline.go`
 from the agent-neutral lists, so another agent would need only its own adapter.
 

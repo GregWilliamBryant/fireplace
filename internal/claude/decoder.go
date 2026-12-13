@@ -6,13 +6,17 @@ import (
 	"time"
 
 	"fireplace/internal/event"
+	"fireplace/internal/policy"
 )
 
 const structuredOutputTool = "StructuredOutput"
 
-type decoder struct{ hidden map[string]bool }
+type decoder struct {
+	hidden map[string]bool
+	calls  map[string]wireBlock // tool calls awaiting their results
+}
 
-func newDecoder() *decoder { return &decoder{hidden: map[string]bool{}} }
+func newDecoder() *decoder { return &decoder{hidden: map[string]bool{}, calls: map[string]wireBlock{}} }
 
 func (d *decoder) decode(line []byte) []event.Event {
 	var w wire
@@ -84,6 +88,7 @@ func (d *decoder) toolCalls(m *wireMessage) []event.Event {
 			d.hidden[b.ID] = true
 			continue
 		}
+		d.calls[b.ID] = b
 		events = append(events, event.ToolCalled{ID: b.ID, Name: b.Name, Input: b.Input})
 	}
 	return events
@@ -95,9 +100,31 @@ func (d *decoder) toolReturns(m *wireMessage) []event.Event {
 		if b.Type != "tool_result" || d.hidden[b.ToolUseID] {
 			continue
 		}
-		events = append(events, event.ToolReturned{ID: b.ToolUseID, Content: text(b.Content), IsError: b.IsError})
+		content := text(b.Content)
+		events = append(events, event.ToolReturned{ID: b.ToolUseID, Content: content, IsError: b.IsError})
+		call, known := d.calls[b.ToolUseID]
+		delete(d.calls, b.ToolUseID)
+		if reason, ok := hookRefusal(content); known && b.IsError && ok {
+			r, _ := request(call.Name, call.Input, "", false)
+			events = append(events, event.Denied{ID: b.ToolUseID, Tool: call.Name, Target: policy.Summary(r.Subject()), Reason: reason})
+		}
 	}
 	return events
+}
+
+// refused records that a denial of this call has already been reported.
+func (d *decoder) refused(id string) { delete(d.calls, id) }
+
+// hookRefusal recognises the baseline hook's denial in a tool result. Claude may
+// put its own words before it, but only on the same line, which keeps output
+// that merely quotes the marker from being taken for a refusal.
+func hookRefusal(content string) (string, bool) {
+	first, _, _ := strings.Cut(content, "\n")
+	at := strings.Index(first, denialPrefix)
+	if at < 0 || at > 100 {
+		return "", false
+	}
+	return first[at:], true
 }
 
 func completed(w wire) []event.Event {
