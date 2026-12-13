@@ -88,7 +88,8 @@ func TestProtectedBranchPushes(t *testing.T) {
 		"git push origin :", "make && git push origin main", "git -C sub push origin main",
 		"git -c push.default=current push origin main", "bash -c 'git push origin main'",
 		"git checkout main && git push", "git switch master && git push origin HEAD", "git push -o x origin main",
-		"git push --repo=origin main",
+		"git push --repo=origin main", "git --git-dir .git push origin main", "git --work-tree . push origin main",
+		"git --namespace x push origin main", "git --config-env a=B push origin main", "git --no-pager push origin main",
 	}, []string{
 		"git push", "git push origin", "git push -u origin feature", "git push origin HEAD", "git push --tags",
 		"git push origin main:feature", "git push origin maintenance", "git push origin pr/main-fix",
@@ -134,6 +135,33 @@ func TestCredentialFiles(t *testing.T) {
 	for _, path := range []string{"main.go", "~/.sshnotes", "~/notes/.ssh.md"} {
 		if d := p.Baseline(Request{Action: Read, Path: path}); !d.Allow {
 			t.Errorf("%q denied: %s", path, d.Reason)
+		}
+	}
+}
+
+func TestChangingCredentialsFromTheShell(t *testing.T) {
+	root, _ := repository(t)
+	p := engine(t, root)
+	shared(t, p, []string{
+		"echo key >> ~/.ssh/authorized_keys", "echo x > ~/.netrc", "make >& ~/.npmrc", "echo x | tee -a ~/.aws/config",
+		"rm -rf ~/.ssh", "cd ~ && rm -r .gnupg", "shred ~/.git-credentials", "truncate -s 0 $HOME/.kube/config",
+	}, []string{
+		"echo x > notes.txt", "rm -rf .ssh", "make 2>&1 >/dev/null", "chmod 600 ~/.ssh/id_ed25519",
+	})
+}
+
+// git's global options must not hide the subcommand from the unattended limits.
+func TestGitGlobalOptionsUnattended(t *testing.T) {
+	root, _ := repository(t)
+	p := engine(t, root)
+	for _, c := range []string{"git --no-pager config --global user.name x", "git --no-pager clean -fdx"} {
+		if p.Decide(Request{Action: Run, Command: c}).Allow {
+			t.Errorf("unattended allowed %q", c)
+		}
+	}
+	for _, c := range []string{"git --no-pager log -1", "git --git-dir .git log .claude/settings.json"} {
+		if d := p.Decide(Request{Action: Run, Command: c}); !d.Allow {
+			t.Errorf("unattended denied %q: %s", c, d.Reason)
 		}
 	}
 }

@@ -64,7 +64,7 @@ func (s *shell) mention(name string, args []word) {
 		return
 	}
 	if name == "git" {
-		if rest := operandsOf(args, "-C -c"); len(rest) > 0 && slices.Contains(gitReaders, rest[0].text) {
+		if _, rest := splitGit(args); len(rest) > 0 && slices.Contains(gitReaders, rest[0].text) {
 			return
 		}
 	}
@@ -298,25 +298,15 @@ func (s *shell) find(args []word, at dirs) {
 	}
 }
 
-func (s *shell) git(args []word, at dirs) {
-	dir := at
-	for len(args) > 1 {
-		switch args[0].text {
-		case "-C":
-			dir, _ = s.changeDirectory(args[1:2], dir)
-		case "-c":
-		default:
-			goto subcommand
-		}
-		args = args[2:]
-	}
-subcommand:
+func (s *shell) git(all []word, at dirs) {
+	global, args := splitGit(all)
+	dir := s.gitDirs(global, at)
 	if len(args) == 0 {
 		return
 	}
 	sub, rest := args[0].text, args[1:]
 	for _, option := range []string{"--git-dir", "--work-tree"} {
-		if w, ok := optionValue(args, option); ok {
+		if w, ok := optionValue(all, option); ok {
 			s.target(w, dir, false)
 		}
 	}
