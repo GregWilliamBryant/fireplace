@@ -71,9 +71,10 @@ type Engine struct {
 	Spec  Spec
 	Limit int
 	Agent Agent
-	// Started and Ended, if set, are told of each iteration.
-	Started func(Request)
-	Ended   func(Record)
+	// Started and Ended, if set, are told of each iteration. Started is given
+	// the means to ask how the iteration stands at a given time.
+	Started func(watch func(now time.Time) Status)
+	Ended   func(Record, Status)
 }
 
 // Run iterates until the spec is Complete or something stops it. The error
@@ -89,9 +90,16 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 	}
 	defer release()
 
-	if result.State, err = e.Spec.State(); err != nil {
+	doc, err := e.Spec.Read()
+	if err != nil {
 		return result, err
 	}
+	result.State = doc.State
+	past, err := readHistory(e.Spec)
+	if err != nil {
+		return result, fmt.Errorf("read the iteration log: %w", err)
+	}
+	var last string // the task the last iteration worked on
 	var previous *Previous
 	for {
 		switch {
@@ -106,22 +114,40 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 			return result, nil
 		}
 		result.Iterations++
-		record, stop, err := e.iterate(ctx, result.Iterations, previous)
+		request := Request{
+			SchemaVersion: SchemaVersion, Spec: e.Spec.Path(),
+			Iteration: result.Iterations, Limit: e.Limit, Previous: previous,
+		}
+		// The engineer may have edited spec.md between iterations.
+		if latest, err := e.Spec.Read(); err == nil {
+			doc = latest
+		}
+		record, report, stop, err := e.iterate(ctx, request, watch(e.Spec, past, request, time.Now(), doc, last))
 		if err != nil {
 			return result, err
 		}
-		state, stateErr := e.Spec.State()
+		after, readErr := e.Spec.Read()
+		state := after.State
 		record.State = state
+		if readErr == nil {
+			record.Worked, record.Disagreement = attribute(doc, after, report)
+		}
 		if err := appendRecord(e.Spec.Root, record); err != nil {
 			return result, fmt.Errorf("record iteration %d: %w", result.Iterations, err)
 		}
+		past.add(record)
 		if e.Ended != nil {
-			e.Ended(record)
+			// Show a task still underway, or else the one just worked on.
+			shown := after.active(record.Worked)
+			if shown == "" {
+				shown = record.Worked
+			}
+			e.Ended(record, past.status(e.Spec.Name, shown, request))
 		}
-		if stateErr != nil {
-			return result, stateErr
+		if readErr != nil {
+			return result, readErr
 		}
-		result.State = state
+		last, result.State = record.Worked, state
 		switch {
 		case stop != "":
 			result.Ending, result.Detail = stop, record.Error
@@ -134,41 +160,38 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 	}
 }
 
-// iterate runs one session. stop is set if the run cannot continue.
-func (e Engine) iterate(ctx context.Context, n int, previous *Previous) (record Record, stop Ending, err error) {
-	request := Request{
-		SchemaVersion: SchemaVersion, Spec: e.Spec.Path(),
-		Iteration: n, Limit: e.Limit, Previous: previous,
-	}
+// iterate runs one session. stop is set if the run cannot continue; report is
+// nil unless the session returned a valid one.
+func (e Engine) iterate(ctx context.Context, request Request, watch func(time.Time) Status) (record Record, report *Report, stop Ending, err error) {
 	turn, err := json.Marshal(request)
 	if err != nil {
-		return record, "", err
+		return record, nil, "", err
 	}
 	if e.Started != nil {
-		e.Started(request)
+		e.Started(watch)
 	}
-	record = Record{Spec: e.Spec.Name, Iteration: n, Started: time.Now().UTC()}
+	record = Record{Spec: e.Spec.Name, Iteration: request.Iteration, Started: time.Now().UTC()}
 	raw, runErr := e.Agent.Run(ctx, string(turn))
 	record.Ended = time.Now().UTC()
 
 	if runErr != nil {
 		if ctx.Err() != nil {
 			record.Outcome = Interrupted
-			return record, EndInterrupted, nil
+			return record, nil, EndInterrupted, nil
 		}
 		record.Outcome, record.Error = Failed, runErr.Error()
-		return record, EndFailed, nil
+		return record, nil, EndFailed, nil
 	}
-	report, decodeErr := Decode(raw)
+	decoded, decodeErr := Decode(raw)
 	if decodeErr != nil {
 		record.Outcome, record.Error = Unknown, decodeErr.Error()
 		var version VersionError
 		if errors.As(decodeErr, &version) {
-			return record, EndVersion, nil
+			return record, nil, EndVersion, nil
 		}
-		return record, "", nil
+		return record, nil, "", nil
 	}
-	record.Outcome, record.Task, record.Markers = report.Outcome, report.Task, report.Markers
-	record.Summary, record.Reason = report.Summary, report.Reason
-	return record, "", nil
+	record.Outcome, record.Task, record.Markers = decoded.Outcome, decoded.Task, decoded.Markers
+	record.Summary, record.Reason = decoded.Summary, decoded.Reason
+	return record, &decoded, "", nil
 }
