@@ -1,0 +1,9 @@
+# fireplace (fp)
+
+> **Status:** pre-alpha. I use it, but expect issues. Not recommended for adoption yet. Please [report problems](https://github.com/GregWilliamBryant/fireplace/issues).
+
+`fp` is a lightweight entry point to Claude Code that gives every repository the same vocabulary for design, specs, tasks and standards. It helps an engineer pick up a project with little context, see what is unfinished, and start or resume long-running agent work without thinking about the wrapper. Agent output is categorised, with the important events and any danger shown first.
+
+Build with `make build`, or install with `make install`. See [docs/project/design.md](docs/project/design.md) for the full story.
+
+*Use at your own risk, with reasonable precautions of your own: provided as is, with no warranty and no guarantee that it is fit for any purpose.*
