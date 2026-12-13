@@ -111,6 +111,11 @@ func (s *shell) forbidden(name string, args []word, at dirs) {
 	case name == "git":
 		s.forbiddenGit(args, at)
 	}
+	for _, a := range transferred(name, args) {
+		if a.known {
+			s.credential(a, at)
+		}
+	}
 	if slices.Contains(credentialCommands, name) {
 		for _, a := range operandsOf(args, "") {
 			if a.known {
@@ -118,6 +123,43 @@ func (s *shell) forbidden(name string, args []word, at dirs) {
 			}
 		}
 	}
+}
+
+// transferred returns the files that curl or wget is told to send or write.
+func transferred(name string, args []word) []word {
+	var options []string
+	switch name {
+	case "curl":
+		options = []string{"-T", "--upload-file", "-o", "--output"}
+	case "wget":
+		options = []string{"-O", "--output-document", "--post-file", "--body-file"}
+	default:
+		return nil
+	}
+	var files []word
+	for i, a := range args {
+		if w, ok := optionValue(args[i:min(i+2, len(args))], options...); ok {
+			files = append(files, w)
+		}
+		// A short option at the end of a cluster, as in "-sT file".
+		if len(a.text) > 2 && a.text[0] == '-' && a.text[1] != '-' && i+1 < len(args) &&
+			slices.Contains(options, "-"+a.text[len(a.text)-1:]) {
+			files = append(files, args[i+1])
+		}
+		if name != "curl" {
+			continue
+		}
+		// curl reads the file named after "@" in data, and after "=<" in forms.
+		from := strings.Index(a.text, "@")
+		if form := strings.Index(a.text, "=<"); form >= 0 {
+			from = form + 1
+		}
+		if from >= 0 {
+			file, _, _ := strings.Cut(a.text[from+1:], ";")
+			files = append(files, word{text: file, known: a.known, glob: a.glob})
+		}
+	}
+	return files
 }
 
 // credential denies using a credential file from the shell.
@@ -377,17 +419,40 @@ func currentBranch(dir string) string {
 	}
 }
 
-// downloadToShell reports "curl ... | sh", which runs code nobody has seen.
-func (s *shell) downloadToShell(pipe *syntax.BinaryCmd) bool {
-	downloads := false
-	syntax.Walk(pipe.X, func(n syntax.Node) bool {
+const unseenDownload = "running a download runs code nobody has checked; save it and read it first"
+
+// downloads reports whether anything in node runs curl or wget.
+func downloads(node syntax.Node) bool {
+	found := false
+	syntax.Walk(node, func(n syntax.Node) bool {
 		if c, ok := n.(*syntax.CallExpr); ok && len(c.Args) > 0 {
 			name := baseName(c.Args[0].Lit())
-			downloads = downloads || name == "curl" || name == "wget"
+			found = found || name == "curl" || name == "wget"
 		}
 		return true
 	})
-	if !downloads || pipe.Y == nil {
+	return found
+}
+
+// runsDownload denies a download used as a program, as in "bash <(curl ...)".
+// A download that is only an argument to a script is not run.
+func (s *shell) runsDownload(name string, args []word) {
+	var programs []word
+	switch {
+	case name == "eval":
+		programs = args
+	case name == "source" || name == "." || slices.Contains(shells, name):
+		programs = operandsOf(args, "-o -O")
+		programs = programs[:min(1, len(programs))]
+	}
+	if slices.ContainsFunc(programs, func(w word) bool { return w.downloaded }) {
+		s.forbid(unseenDownload)
+	}
+}
+
+// downloadToShell reports "curl ... | sh", which runs code nobody has seen.
+func (s *shell) downloadToShell(pipe *syntax.BinaryCmd) bool {
+	if !downloads(pipe.X) || pipe.Y == nil {
 		return false
 	}
 	c, ok := pipe.Y.Cmd.(*syntax.CallExpr)

@@ -23,6 +23,8 @@ type word struct {
 	text  string
 	known bool // no expansion that only the shell could perform
 	glob  bool // contains unquoted pattern characters
+	// downloaded means the word holds what curl or wget fetched.
+	downloaded bool
 }
 
 // dirs is the set of directories the shell may be in; "" means unknown.
@@ -267,6 +269,7 @@ func (s *shell) word(w *syntax.Word) word {
 				b.WriteString("$?")
 			default:
 				out.known = false
+				out.downloaded = out.downloaded || downloads(part)
 				b.WriteString("$?")
 			}
 		}
@@ -362,6 +365,13 @@ func (s *shell) call(c *syntax.CallExpr, redirects []*syntax.Redirect, at dirs) 
 	}
 	if len(words) == 0 {
 		return at, at
+	}
+	if slices.Contains(shells, baseName(words[0].text)) && len(operandsOf(words[1:], "-o -O")) == 0 {
+		for _, r := range redirects {
+			if (r.Op == syntax.RdrIn || r.Op == syntax.WordHdoc) && s.word(r.Word).downloaded {
+				s.forbid(unseenDownload)
+			}
+		}
 	}
 	piped := len(redirects) == 0
 	return s.run(words, piped, at)
