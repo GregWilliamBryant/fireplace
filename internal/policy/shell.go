@@ -228,19 +228,40 @@ func (s *shell) output(w word, at dirs) {
 	s.target(w, at, false)
 }
 
-func (s *shell) word(w *syntax.Word) word {
+// The characters a backslash escapes, which depends on where the text is
+// written.
+const (
+	anyEscape     = "" // outside quotes
+	quotedEscapes = "$`\"\\\n"
+	hdocEscapes   = "$`\\\n"
+)
+
+func (s *shell) word(w *syntax.Word) word { return s.expand(w, anyEscape) }
+
+// hdoc is the text a here document gives to the program reading it. A quoted
+// delimiter keeps the body as written, backslashes included.
+func (s *shell) hdoc(r *syntax.Redirect) word {
+	quoted := r.Word != nil && (r.Word.Lit() == "" || strings.Contains(r.Word.Lit(), `\`))
+	if quoted && r.Hdoc != nil {
+		return word{text: r.Hdoc.Lit(), known: true}
+	}
+	return s.expand(r.Hdoc, hdocEscapes)
+}
+
+// expand is what can be known of w without running anything.
+func (s *shell) expand(w *syntax.Word, escapes string) word {
 	out := word{known: true}
 	if w == nil {
 		return word{}
 	}
 	var b strings.Builder
-	var parts func([]syntax.WordPart, bool)
-	parts = func(list []syntax.WordPart, quoted bool) {
+	var parts func([]syntax.WordPart, string)
+	parts = func(list []syntax.WordPart, escapes string) {
 		for i, part := range list {
 			switch p := part.(type) {
 			case *syntax.Lit:
 				text := p.Value
-				if !quoted {
+				if escapes == anyEscape {
 					if strings.ContainsAny(text, "*?[") {
 						out.glob = true
 					}
@@ -251,14 +272,14 @@ func (s *shell) word(w *syntax.Word) word {
 						out.known = false // another user's home
 					}
 				}
-				b.WriteString(unescape(text, quoted))
+				b.WriteString(unescape(text, escapes))
 			case *syntax.SglQuoted:
 				if p.Dollar && strings.Contains(p.Value, `\`) {
 					out.known = false
 				}
 				b.WriteString(p.Value)
 			case *syntax.DblQuoted:
-				parts(p.Parts, true)
+				parts(p.Parts, quotedEscapes)
 			case *syntax.ParamExp:
 				if p.Short || (p.Exp == nil && p.Repl == nil && p.Slice == nil && !p.Length && !p.Excl && p.Index == nil) {
 					if p.Param != nil && p.Param.Value == "HOME" && s.policy.home != "" {
@@ -275,18 +296,18 @@ func (s *shell) word(w *syntax.Word) word {
 			}
 		}
 	}
-	parts(w.Parts, false)
+	parts(w.Parts, escapes)
 	out.text = b.String()
 	return out
 }
 
-func unescape(text string, quoted bool) string {
+func unescape(text, escapes string) string {
 	if !strings.Contains(text, `\`) {
 		return text
 	}
 	var b strings.Builder
 	for i := 0; i < len(text); i++ {
-		if text[i] == '\\' && i+1 < len(text) && (!quoted || strings.IndexByte("$`\"\\\n", text[i+1]) >= 0) {
+		if text[i] == '\\' && i+1 < len(text) && (escapes == anyEscape || strings.IndexByte(escapes, text[i+1]) >= 0) {
 			i++
 			if text[i] == '\n' {
 				continue
@@ -377,7 +398,7 @@ func (s *shell) call(c *syntax.CallExpr, redirects []*syntax.Redirect, at dirs) 
 			case syntax.WordHdoc:
 				s.input(s.word(r.Word), at)
 			case syntax.Hdoc, syntax.DashHdoc:
-				s.input(s.word(r.Hdoc), at)
+				s.input(s.hdoc(r), at)
 			}
 		}
 	}
