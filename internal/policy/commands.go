@@ -34,6 +34,7 @@ func (s *shell) run(words []word, standalone bool, at dirs) (succeeded, after di
 	}
 	name := strings.TrimSuffix(path.Base(filepath.ToSlash(words[0].text)), ".exe")
 	args := words[1:]
+	s.forbidden(name, args, at)
 	s.mention(name, args)
 
 	if valued, ok := wrappers[name]; ok {
@@ -46,8 +47,10 @@ func (s *shell) run(words []word, standalone bool, at dirs) (succeeded, after di
 		return dirs{"": true}, dirs{"": true}
 	case name == "sudo" || name == "doas" || name == "su":
 		s.deny("%s is not available to an unattended run", name)
+		s.wrapper(name, "-u -g -h -p -C -D -r -t -U", args, at)
 	case name == "eval":
 		s.deny("eval runs text that cannot be checked; run the command directly")
+		s.evaluate(args, at)
 	case slices.Contains(shells, name):
 		s.subshell(name, args, standalone, at)
 	default:
@@ -115,6 +118,20 @@ func (s *shell) wrapper(name, valued string, args []word, at dirs) (succeeded, a
 		return succeeded, after
 	}
 	return at, at
+}
+
+// evaluate checks the text given to eval as far as it is written out.
+func (s *shell) evaluate(args []word, at dirs) {
+	text := make([]string, len(args))
+	for i, a := range args {
+		if !a.known {
+			return
+		}
+		text[i] = a.text
+	}
+	s.depth++
+	s.script(strings.Join(text, " "), at)
+	s.depth--
 }
 
 // subshell checks "sh -c"; a shell reading its program from a pipe or here
@@ -251,19 +268,7 @@ func (s *shell) destination(args, operands []word, at dirs) {
 }
 
 func (s *shell) find(args []word, at dirs) {
-	var roots []word
-	for _, a := range args {
-		if strings.HasPrefix(a.text, "-") || a.text == "(" || a.text == "!" {
-			if a.text == "-H" || a.text == "-L" || a.text == "-P" {
-				continue
-			}
-			break
-		}
-		roots = append(roots, a)
-	}
-	if len(roots) == 0 {
-		roots = []word{{text: ".", known: true}}
-	}
+	roots := findRoots(args)
 	for i, a := range args {
 		switch a.text {
 		case "-delete":

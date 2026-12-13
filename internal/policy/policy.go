@@ -119,9 +119,19 @@ func New(root, home string, protect []string, rules []Rule) (*Policy, error) {
 }
 
 func (p *Policy) Decide(r Request) Decision {
+	if (r.Action == Read || r.Action == Write) && r.Path != "" {
+		if d := p.secret(p.absolute(r.Path, p.directory(r)), r.Path); !d.Allow {
+			return d
+		}
+	}
 	if d := p.builtin(r); !d.Allow {
 		return d
 	}
+	return p.configured(r)
+}
+
+// configured applies the rules added by configuration.
+func (p *Policy) configured(r Request) Decision {
 	for _, rule := range p.rules {
 		if (rule.Action == "" || rule.Action == r.Action) && rule.expression.MatchString(p.relative(r)) {
 			reason := rule.Reason
@@ -144,7 +154,7 @@ func (p *Policy) builtin(r Request) Decision {
 		if strings.TrimSpace(r.Command) == "" {
 			return deny("no command to evaluate")
 		}
-		return p.command(r)
+		return p.command(r, true)
 	case Delegate:
 		if r.Subagent {
 			return deny("sub-agents may not start further sub-agents; do the work directly")

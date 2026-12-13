@@ -5,6 +5,7 @@
 - Agentic project standards (full text): [docs/standards/agentic-project-standards.md](docs/standards/agentic-project-standards.md)
 - Claude permission protocol: [docs/standards/claude-permissions.md](docs/standards/claude-permissions.md)
 - Unattended permission policy and its config: [docs/standards/unattended-policy.md](docs/standards/unattended-policy.md)
+- Safety baseline checks and their sources: [docs/standards/safety-baseline.md](docs/standards/safety-baseline.md)
 - Agent guidance: [docs/agents/](docs/agents/)
 - Autonomous delivery: [docs/agents/autonomous-loop.md](docs/agents/autonomous-loop.md)
 
