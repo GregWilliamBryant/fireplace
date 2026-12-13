@@ -10,6 +10,7 @@ import (
 
 	"fireplace/internal/activity"
 	"fireplace/internal/claude"
+	"fireplace/internal/event"
 )
 
 const investigationPrompt = "Search for pending in internal/compose, read the files, run go vet, then explain."
@@ -79,6 +80,19 @@ func TestDeniedToolIsReportedInTheOutcome(t *testing.T) {
 	last := lastActivity(s)
 	if last.Kind != activity.Result || last.Failed || last.Outcome == nil || len(last.Outcome.Denied) != 1 || last.Outcome.Denied[0] != "Bash" {
 		t.Fatalf("want a successful result reporting the Bash denial, got %+v", last)
+	}
+}
+
+func TestPolicyDenialStaysInViewAsDanger(t *testing.T) {
+	s := newScene(false)
+	s.resize(100, 28)
+	s.emit(event.Denied{ID: "t", Tool: "Bash", Target: "rm -rf /", Reason: "outside the repository"})
+	s.wait(time.Minute)
+	reads(s, 3)
+	for _, want := range []string{"DANGER", "fp denied Bash: rm -rf /", "outside the repository"} {
+		if view := s.view(); !strings.Contains(view, want) {
+			t.Errorf("view lacks %q:\n%s", want, view)
+		}
 	}
 }
 

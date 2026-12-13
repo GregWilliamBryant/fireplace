@@ -4,6 +4,7 @@
 - Engineering standards: [docs/standards/](docs/standards/)
 - Agentic project standards (full text): [docs/standards/agentic-project-standards.md](docs/standards/agentic-project-standards.md)
 - Claude permission protocol: [docs/standards/claude-permissions.md](docs/standards/claude-permissions.md)
+- Unattended permission policy and its config: [docs/standards/unattended-policy.md](docs/standards/unattended-policy.md)
 - Agent guidance: [docs/agents/](docs/agents/)
 - Autonomous delivery: [docs/agents/autonomous-loop.md](docs/agents/autonomous-loop.md)
 

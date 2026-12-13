@@ -50,6 +50,8 @@ func (t *Timeline) Apply(e event.Event, at time.Time) {
 		t.completed(e, at)
 	case event.Failed:
 		t.failed(e, at)
+	case event.Denied:
+		t.denied(e, at)
 	}
 }
 
@@ -154,6 +156,17 @@ func (t *Timeline) failed(e event.Failed, at time.Time) {
 	t.closeStream(at)
 	t.Session.State = ""
 	t.instant(activity.Notice, e.Err.Error(), true, at)
+	t.Activities[len(t.Activities)-1].Pinned = true
+}
+
+// denied keeps a refused call in view, with what was tried and why not.
+func (t *Timeline) denied(e event.Denied, at time.Time) {
+	t.closeStream(at)
+	text := "fp denied " + e.Tool
+	if target := strings.Join(strings.Fields(e.Target), " "); target != "" {
+		text += ": " + target
+	}
+	t.instant(activity.Danger, text+"\n"+e.Reason, true, at)
 	t.Activities[len(t.Activities)-1].Pinned = true
 }
 

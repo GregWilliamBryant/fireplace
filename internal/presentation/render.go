@@ -61,6 +61,8 @@ func rowsFor(a activity.Activity, ap appearance, sk skin, width int) []row {
 		return wrapped("❯ "+a.Text, width, sk.strong())
 	case activity.Notice:
 		return noticeRows(a, sk, width)
+	case activity.Danger:
+		return wrapped("⛔ DANGER · "+a.Text, width, sk.fail().Bold(true))
 	case activity.Thinking:
 		return []row{headline(a, ap, sk, titleOf(a, ap.active(a)), metrics(a, ap))}
 	case activity.Message:

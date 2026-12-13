@@ -20,6 +20,7 @@ const (
 	Other
 	Notice
 	Result
+	Danger // something fp stopped
 )
 
 type Call struct {

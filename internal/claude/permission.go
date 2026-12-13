@@ -1,0 +1,149 @@
+package claude
+
+import (
+	"encoding/json"
+	"fmt"
+
+	"fireplace/internal/event"
+	"fireplace/internal/policy"
+)
+
+// The control messages are described in docs/standards/claude-permissions.md.
+
+const hookID = "fp-gate"
+
+type controlRequest struct {
+	Type      string          `json:"type"`
+	RequestID string          `json:"request_id"`
+	Request   json.RawMessage `json:"request"`
+}
+
+type permissionRequest struct {
+	Subtype   string          `json:"subtype"`
+	ToolName  string          `json:"tool_name"`
+	Input     json.RawMessage `json:"input"`
+	ToolUseID string          `json:"tool_use_id"`
+	AgentID   string          `json:"agent_id"`
+}
+
+type hookInput struct {
+	ToolName  string          `json:"tool_name"`
+	ToolInput json.RawMessage `json:"tool_input"`
+	ToolUseID string          `json:"tool_use_id"`
+	AgentID   string          `json:"agent_id"`
+	Cwd       string          `json:"cwd"`
+}
+
+type controlResponse struct {
+	Type     string `json:"type"`
+	Response struct {
+		Subtype   string `json:"subtype"`
+		RequestID string `json:"request_id"`
+		Response  any    `json:"response,omitempty"`
+		Error     string `json:"error,omitempty"`
+	} `json:"response"`
+}
+
+// gate answers Claude's requests to use tools. It is used from one goroutine.
+type gate struct {
+	engine policy.Engine
+	log    *policy.Log
+	dir    string // the last working directory Claude reported
+	// logged is the last decision recorded for each call, so that a call asked
+	// about twice (hook, then permission request) is recorded once.
+	logged map[string]string
+}
+
+func (g *gate) record(id string, r policy.Request, d policy.Decision) error {
+	seen := fmt.Sprintf("%t %s", d.Allow, r.Subject())
+	if id != "" && g.logged[id] == seen {
+		return nil
+	}
+	if err := g.log.Append(r, d); err != nil {
+		return err
+	}
+	if g.logged == nil {
+		g.logged = map[string]string{}
+	}
+	g.logged[id] = seen
+	return nil
+}
+
+// answer returns the reply to a control request, and an event if it denied a
+// call. ok is false for lines that are not control requests.
+func (g *gate) answer(line []byte) (reply []byte, denied *event.Denied, ok bool) {
+	var c controlRequest
+	if json.Unmarshal(line, &c) != nil || c.Type != "control_request" {
+		return nil, nil, false
+	}
+	var p permissionRequest
+	parseErr := json.Unmarshal(c.Request, &p)
+	var response controlResponse
+	response.Type = "control_response"
+	response.Response.Subtype = "success"
+	response.Response.RequestID = c.RequestID
+
+	switch p.Subtype {
+	case "can_use_tool":
+		d, e := g.decide(p.ToolName, p.Input, p.ToolUseID, p.AgentID, parseErr)
+		denied = e
+		if d.Allow {
+			response.Response.Response = map[string]any{"behavior": "allow", "updatedInput": p.Input}
+		} else {
+			response.Response.Response = map[string]any{"behavior": "deny", "message": "fp: " + d.Reason}
+		}
+	case "hook_callback":
+		var h hookInput
+		var envelope struct {
+			Input json.RawMessage `json:"input"`
+		}
+		err := json.Unmarshal(c.Request, &envelope)
+		if err == nil {
+			err = json.Unmarshal(envelope.Input, &h)
+		}
+		if h.Cwd != "" {
+			g.dir = h.Cwd
+		}
+		d, e := g.decide(h.ToolName, h.ToolInput, h.ToolUseID, h.AgentID, err)
+		denied = e
+		verdict := "deny"
+		if d.Allow {
+			verdict = "allow"
+		}
+		response.Response.Response = map[string]any{"hookSpecificOutput": map[string]any{
+			"hookEventName": "PreToolUse", "permissionDecision": verdict, "permissionDecisionReason": "fp: " + d.Reason,
+		}}
+	default:
+		response.Response.Subtype = "error"
+		response.Response.Error = fmt.Sprintf("fp does not support %q", p.Subtype)
+	}
+	reply, err := json.Marshal(response)
+	if err != nil {
+		return nil, denied, true // no reply: Claude blocks the call when it times out
+	}
+	return reply, denied, true
+}
+
+// decide applies the policy and records the decision. Anything that goes wrong
+// on the way is a denial.
+func (g *gate) decide(tool string, input json.RawMessage, id, agent string, parseErr error) (d policy.Decision, denied *event.Denied) {
+	r, err := request(tool, input, g.dir, agent != "")
+	if parseErr != nil {
+		err = parseErr
+	}
+	defer func() {
+		if failure := recover(); failure != nil {
+			d = policy.Decision{Reason: fmt.Sprintf("the policy could not evaluate the request: %v", failure)}
+		}
+		if logErr := g.record(id, r, d); logErr != nil && d.Allow {
+			d = policy.Decision{Reason: "the decision cannot be logged: " + logErr.Error()}
+		}
+		if !d.Allow {
+			denied = &event.Denied{ID: id, Tool: tool, Target: policy.Summary(r.Subject()), Reason: d.Reason}
+		}
+	}()
+	if err != nil || tool == "" {
+		return policy.Decision{Reason: "the permission request cannot be parsed"}, nil
+	}
+	return g.engine.Decide(r), nil
+}
