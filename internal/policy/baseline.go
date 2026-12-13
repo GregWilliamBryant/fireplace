@@ -39,9 +39,14 @@ var Credentials = []Credential{
 	{".git-credentials", false}, {".netrc", false}, {".npmrc", false}, {".docker/config.json", false},
 }
 
-// contentReaders are commands that would disclose or copy a credential file.
-var contentReaders = []string{"cat", "head", "tail", "less", "more", "grep", "rg", "sed", "awk", "base64", "xxd",
-	"od", "strings", "cp", "mv", "scp", "rsync", "tar", "zip"}
+// credentialCommands would disclose, copy, change or remove a credential file
+// named to them.
+var credentialCommands = []string{"cat", "head", "tail", "less", "more", "grep", "rg", "sed", "awk", "base64", "xxd",
+	"od", "strings", "cp", "mv", "scp", "rsync", "tar", "zip", "tee", "rm", "shred", "truncate"}
+
+// gitValued are git's global options that take a separate value.
+var gitValued = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source",
+	"--super-prefix"}
 
 var systemDirs = []string{"/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/libx32", "/opt", "/proc",
 	"/root", "/run", "/sbin", "/srv", "/sys", "/usr", "/var", "/home", "/mnt", "/media",
@@ -106,17 +111,17 @@ func (s *shell) forbidden(name string, args []word, at dirs) {
 	case name == "git":
 		s.forbiddenGit(args, at)
 	}
-	if slices.Contains(contentReaders, name) {
+	if slices.Contains(credentialCommands, name) {
 		for _, a := range operandsOf(args, "") {
 			if a.known {
-				s.disclosure(a, at)
+				s.credential(a, at)
 			}
 		}
 	}
 }
 
-// disclosure denies reading a credential file from the shell.
-func (s *shell) disclosure(w word, at dirs) {
+// credential denies using a credential file from the shell.
+func (s *shell) credential(w word, at dirs) {
 	for dir := range at {
 		if dir != "" || filepath.IsAbs(w.text) || strings.HasPrefix(w.text, "~") {
 			s.reject(s.policy.secret(s.policy.absolute(w.text, dir), w.text))
@@ -226,21 +231,36 @@ func findRoots(args []word) []word {
 	return roots
 }
 
-func (s *shell) forbiddenGit(args []word, at dirs) {
-	for len(args) > 0 && strings.HasPrefix(args[0].text, "-") {
-		switch args[0].text {
-		case "-C":
-			if len(args) > 1 {
-				at, _ = s.changeDirectory(args[1:2], at)
-				args = args[1:]
-			}
-		case "-c":
-			if len(args) > 1 {
-				args = args[1:]
-			}
+// splitGit separates git's global options from the subcommand and what follows.
+func splitGit(args []word) (global, rest []word) {
+	i := 0
+	for i < len(args) && strings.HasPrefix(args[i].text, "-") {
+		if slices.Contains(gitValued, args[i].text) {
+			i++
 		}
-		args = args[1:]
+		i++
 	}
+	i = min(i, len(args))
+	return args[:i], args[i:]
+}
+
+// gitDirs follows the -C options among git's global options.
+func (s *shell) gitDirs(global []word, at dirs) dirs {
+	for i := 0; i+1 < len(global); i++ {
+		if !slices.Contains(gitValued, global[i].text) {
+			continue
+		}
+		if global[i].text == "-C" {
+			at, _ = s.changeDirectory(global[i+1:i+2], at)
+		}
+		i++
+	}
+	return at
+}
+
+func (s *shell) forbiddenGit(args []word, at dirs) {
+	global, args := splitGit(args)
+	at = s.gitDirs(global, at)
 	if len(args) == 0 {
 		return
 	}

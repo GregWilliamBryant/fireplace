@@ -206,15 +206,23 @@ func (s *shell) redirect(r *syntax.Redirect, at dirs) {
 	switch r.Op {
 	case syntax.RdrIn:
 		if w := s.word(r.Word); w.known && w.text != "" {
-			s.disclosure(w, at)
+			s.credential(w, at)
 		}
 	case syntax.RdrOut, syntax.AppOut, syntax.ClbOut, syntax.RdrAll, syntax.AppAll, syntax.RdrInOut:
-		s.target(s.word(r.Word), at, false)
+		s.output(s.word(r.Word), at)
 	case syntax.DplOut:
 		if w := s.word(r.Word); w.text != "-" && strings.Trim(w.text, "0123456789") != "" {
-			s.target(w, at, false)
+			s.output(w, at)
 		}
 	}
+}
+
+// output checks a file that a redirection writes.
+func (s *shell) output(w word, at dirs) {
+	if w.known && w.text != "" {
+		s.credential(w, at)
+	}
+	s.target(w, at, false)
 }
 
 func (s *shell) word(w *syntax.Word) word {

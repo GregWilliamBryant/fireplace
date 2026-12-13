@@ -20,7 +20,8 @@ permission system.
   `doas`, `mkfs`, `dd` to a device, and piping a download into a shell.
 - Reading or changing credential files (`~/.ssh`, `~/.aws`, `~/.gnupg`,
   `~/.kube`, `~/.config/gh`, `~/.git-credentials`, `~/.netrc`, `~/.npmrc`,
-  `~/.docker/config.json`).
+  `~/.docker/config.json`). From the shell this covers redirection and the
+  common commands that read, copy, write or remove a named file.
 - Shell commands that cannot be parsed.
 
 ## In a plain Claude session
