@@ -15,7 +15,8 @@ import (
 // cannot disagree. It denies only what it can positively identify.
 
 // DeniedCommands are commands, as leading words, that the baseline always
-// denies. An adapter may also express them in an agent's own rule language.
+// denies. An adapter may also express them in an agent's own rule language. A
+// word ending in "*" stands for any word that starts with what precedes it.
 var DeniedCommands = [][]string{
 	{"sudo"},
 	{"doas"},
@@ -23,6 +24,15 @@ var DeniedCommands = [][]string{
 	{"git", "push", "--force"},
 	{"git", "push", "-f"},
 	{"git", "reset", "--hard"},
+	{"chmod", "-R", "777"},
+	{"aws", "cloudformation", "delete-stack"},
+	{"aws", "s3", "rb"},
+	{"aws", "iam", "delete-*"},
+	{"aws", "configure", "get"},
+	{"cdk", "destroy"},
+	{"kubectl", "delete", "namespace", "kube-system"},
+	{"docker", "run", "--privileged"},
+	{"docker", "system", "prune", "-a", "--volumes"},
 }
 
 // ProtectedBranches may not be pushed to.
@@ -110,6 +120,16 @@ func (s *shell) forbidden(name string, args []word, at dirs) {
 		}
 	case name == "git":
 		s.forbiddenGit(args, at)
+	case name == "chmod":
+		s.forbiddenChmod(args)
+	case name == "docker" || name == "podman":
+		s.forbiddenDocker(name, args)
+	case name == "tee":
+		for _, a := range operandsOf(args, "") {
+			s.disk(a)
+		}
+	case name == "aws" || name == "cdk" || name == "kubectl":
+		s.forbiddenCloud(name, args)
 	}
 	for _, a := range transferred(name, args) {
 		if a.known {
