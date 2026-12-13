@@ -66,9 +66,11 @@ func TestInstallCreates(t *testing.T) {
 			t.Errorf("missing %q", rule)
 		}
 	}
-	entries := s.Hooks["PreToolUse"]
-	if len(entries) != 1 || entries[0].Matcher != "*" || entries[0].Hooks[0].Command != "fp hook" {
-		t.Errorf("hook: %+v", entries)
+	for _, event := range []string{"PreToolUse", "PreSkillShellCommand"} {
+		entries := s.Hooks[event]
+		if len(entries) != 1 || entries[0].Matcher != "*" || entries[0].Hooks[0].Command != "fp hook" {
+			t.Errorf("%s hook: %+v", event, entries)
+		}
 	}
 	if len(s.Permissions.Allow) != 0 {
 		t.Error("the baseline must not allow anything")

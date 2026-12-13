@@ -1,7 +1,7 @@
 package claude
 
-// The safety baseline as Claude sees it: deny rules and a PreToolUse hook in a
-// project's settings, so that a plain claude session is protected too.
+// The safety baseline as Claude sees it: deny rules and hooks in a project's
+// settings, so that a plain claude session is protected too.
 
 import (
 	"bytes"
@@ -35,7 +35,13 @@ var (
 	hookFile = filepath.Join(".claude", "hooks", "fp-guard.json")
 )
 
-// Hook answers one PreToolUse call. It only ever denies: saying nothing leaves
+// hookEvents run the hook before anything runs: a tool call, or a command that a
+// skill injects, which is not a tool call. Claude Code before 2.1.332 warns that
+// it does not know the second and ignores it.
+var hookEvents = []string{"PreToolUse", "PreSkillShellCommand"}
+
+// Hook answers one call of either event, both of which take a reply in the
+// PreToolUse form. It only ever denies: saying nothing leaves
 // the call to Claude's own permissions. Every outcome is reported in the reply
 // rather than by exit status, which not every shell passes on.
 func Hook(in io.Reader, out io.Writer) error {
@@ -216,16 +222,18 @@ func merge(path string, done *Installed) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot merge into %s: %w", path, err)
 	}
-	before, err := list(hooks, "PreToolUse")
-	if err != nil {
-		return nil, fmt.Errorf("cannot merge into %s: %w", path, err)
-	}
-	if !registered(before) {
-		done.Hooked = true
-		hooks["PreToolUse"] = append(before, map[string]any{
-			"matcher": "*",
-			"hooks":   []any{map[string]any{"type": "command", "command": hookCommand, "timeout": baselineTimeout}},
-		})
+	for _, event := range hookEvents {
+		before, err := list(hooks, event)
+		if err != nil {
+			return nil, fmt.Errorf("cannot merge into %s: %w", path, err)
+		}
+		if !registered(before) {
+			done.Hooked = true
+			hooks[event] = append(before, map[string]any{
+				"matcher": "*",
+				"hooks":   []any{map[string]any{"type": "command", "command": hookCommand, "timeout": baselineTimeout}},
+			})
+		}
 	}
 	if done.Added == 0 && !done.Hooked {
 		return nil, nil
