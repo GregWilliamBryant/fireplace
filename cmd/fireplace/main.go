@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -16,18 +17,40 @@ import (
 	"fireplace/internal/verify"
 )
 
-const usage = `usage:
-  fp                          chat with claude (interactive)
-  fp "message"                send one message and exit (unattended)
-  fp --mode <mode> [message]  override the communication mode: interactive, reporting, unattended
-  fp init [--claude path]     prepare this folder and check claude is available
-  fp test                     check claude is available`
+const synopsis = `usage: fp [flags] [message]
+       fp [flags] init [-claude path]   prepare this folder and check claude is available
+       fp [flags] test                  check claude is available
+
+With no flags or arguments, fp chats with claude interactively. A message
+argument sends it once and exits (unattended).
+
+Config: ~/.config/tools/fireplace/config.json, overridden by
+<repo>/.local/tools/fireplace/config-local.json. Missing config means defaults.
+
+flags:`
+
+// errUsage marks an error whose usage text has already been printed.
+var errUsage = errors.New("invalid usage")
 
 func main() {
-	if err := run(os.Args[1:]); err != nil {
+	switch err := run(os.Args[1:]); {
+	case err == nil || errors.Is(err, flag.ErrHelp):
+	case errors.Is(err, errUsage):
+		os.Exit(2)
+	default:
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+func parse(flags *flag.FlagSet, args []string) error {
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return err
+		}
+		return errUsage
+	}
+	return nil
 }
 
 func run(args []string) error {
@@ -37,25 +60,35 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(args) == 0 {
-		return converse(ctx, dir, nil)
+	flags := flag.NewFlagSet("fp", flag.ContinueOnError)
+	requested := flags.String("mode", "", "override the communication mode: interactive, reporting or unattended (default: interactive for chat, unattended for a message)")
+	flags.Usage = func() {
+		_, _ = fmt.Fprintln(flags.Output(), synopsis)
+		flags.PrintDefaults()
 	}
-	switch {
-	case args[0] == "init":
-		return initialize(ctx, dir, args[1:])
-	case args[0] == "test":
-		return test(ctx, dir)
-	case args[0] == "-h" || args[0] == "--help":
-		fmt.Println(usage)
-		return nil
+	if err := parse(flags, args); err != nil {
+		return err
 	}
-	return converse(ctx, dir, args)
+	rest := flags.Args()
+	if len(rest) > 0 {
+		switch rest[0] {
+		case "init":
+			return initialize(ctx, dir, rest[1:])
+		case "test":
+			return test(ctx, dir)
+		}
+	}
+	return converse(ctx, dir, strings.Join(rest, " "), *requested)
 }
 
 func initialize(ctx context.Context, dir string, args []string) error {
 	flags := flag.NewFlagSet("init", flag.ContinueOnError)
 	claudePath := flags.String("claude", "claude", "path or name of the claude executable")
-	if err := flags.Parse(args); err != nil {
+	flags.Usage = func() {
+		_, _ = fmt.Fprintln(flags.Output(), "usage: fp init [-claude path]\n\nWrites the project-local config (.local/tools/fireplace/config-local.json).\n\nflags:")
+		flags.PrintDefaults()
+	}
+	if err := parse(flags, args); err != nil {
 		return err
 	}
 	cfg, location, err := provision.WorkingFolder(dir, *claudePath)
@@ -84,14 +117,8 @@ func report(ctx context.Context, cfg config.Config) error {
 	return nil
 }
 
-func converse(ctx context.Context, dir string, args []string) error {
-	flags := flag.NewFlagSet("fp", flag.ContinueOnError)
-	requested := flags.String("mode", "", "communication mode: interactive, reporting or unattended")
-	if err := flags.Parse(args); err != nil {
-		return err
-	}
-	message := strings.Join(flags.Args(), " ")
-	mode, err := modeFor(message, *requested)
+func converse(ctx context.Context, dir, message, requested string) error {
+	mode, err := modeFor(message, requested)
 	if err != nil {
 		return err
 	}
@@ -103,7 +130,7 @@ func converse(ctx context.Context, dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	defer session.Close()
+	defer func() { _ = session.Close() }()
 	return presentation.Run(session, presentation.Options{Prompt: message, Interactive: message == "", Mode: string(mode)})
 }
 

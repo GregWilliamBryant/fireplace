@@ -19,7 +19,7 @@ func recordedSessionUpTo(t *testing.T, fraction float64, snapshot func(*scene)) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	events, err := claude.Replay(file)
 	if err != nil {
 		t.Fatal(err)

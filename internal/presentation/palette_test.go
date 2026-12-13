@@ -14,7 +14,9 @@ import (
 
 func luminance(c lipgloss.Color) float64 {
 	var r, g, b int
-	fmt.Sscanf(string(c), "#%02x%02x%02x", &r, &g, &b)
+	if _, err := fmt.Sscanf(string(c), "#%02x%02x%02x", &r, &g, &b); err != nil {
+		panic(err)
+	}
 	linear := func(v int) float64 {
 		x := float64(v) / 255
 		if x <= 0.03928 {

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 )
 
-const folderName = ".fireplace"
+const toolName = "fireplace"
 
 type Config struct {
 	Path   string          `json:"path"`
@@ -22,34 +22,93 @@ func Default(claudePath string) Config {
 
 func (c Config) Structured() bool { return len(c.Schema) > 0 }
 
+// Load returns the defaults, overlaid by the shared user config, overlaid by
+// the project-local config. Missing files are not an error; invalid ones are.
 func Load(dir string) (Config, error) {
-	data, err := os.ReadFile(location(dir))
-	if errors.Is(err, os.ErrNotExist) {
-		return Config{}, fmt.Errorf("no config in %s: run `fp init`", dir)
+	c := Default("claude")
+	if shared, err := sharedPath(); err == nil {
+		if err := overlay(shared, &c); err != nil {
+			return Config{}, err
+		}
 	}
-	if err != nil {
+	if err := overlay(localPath(dir), &c); err != nil {
 		return Config{}, err
-	}
-	var c Config
-	if err := json.Unmarshal(data, &c); err != nil {
-		return Config{}, fmt.Errorf("invalid config: %w", err)
 	}
 	return c, nil
 }
 
+func overlay(path string, c *Config) error {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, c); err != nil {
+		return fmt.Errorf("invalid config %s: %w", path, err)
+	}
+	return nil
+}
+
+// Save writes the project-local config atomically and returns its path.
 func Save(dir string, c Config) (string, error) {
-	path := location(dir)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return "", err
+	path := localPath(dir)
+	if _, err := os.Stat(path); err == nil {
+		if err := overlay(path, &Config{}); err != nil {
+			return "", err
+		}
 	}
 	data, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return "", err
 	}
-	return path, os.WriteFile(path, append(data, '\n'), 0o644)
+	return path, writeAtomic(path, append(data, '\n'))
 }
 
-func location(dir string) string { return filepath.Join(dir, folderName, "config.json") }
+func writeAtomic(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".config-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+func sharedPath() (string, error) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "tools", toolName, "config.json"), nil
+}
+
+func localPath(dir string) string {
+	return filepath.Join(repoRoot(dir), ".local", "tools", toolName, "config-local.json")
+}
+
+func repoRoot(dir string) string {
+	for d := dir; ; {
+		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
+			return d
+		}
+		parent := filepath.Dir(d)
+		if parent == d {
+			return dir
+		}
+		d = parent
+	}
+}
 
 const defaultSchema = `{
   "type": "object",

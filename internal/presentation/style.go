@@ -17,7 +17,6 @@ var (
 
 	promptStyle = lipgloss.NewStyle().Foreground(accent).Bold(true)
 	mutedStyle  = lipgloss.NewStyle().Foreground(muted)
-	errorStyle  = lipgloss.NewStyle().Foreground(bad)
 	warnStyle   = lipgloss.NewStyle().Foreground(warn)
 )
 

@@ -7,9 +7,14 @@
 - Autonomous delivery: [docs/agents/autonomous-loop.md](docs/agents/autonomous-loop.md)
 
 ## Commands
-- Build: `make build` (writes `bin/fp`)
+- Default (`make`): lint, build, test, then install every tool into `GOBIN`
+- Lint: `make lint` (gofmt check, `go vet`, golangci-lint if present)
+- Build: `make build` (writes `bin/fp`; tool `fireplace`, command `fp` via `cmd/fireplace/command`)
 - Test: `make test`
-- Vet: `make vet`
-- Install: `make install` (into `GOBIN`)
+- Install: `make install`
+- Clean: `make clean`
 
-Go 1.24 module `fireplace`; entry point `cmd/fp`, packages under `internal/`.
+## Tool conventions
+Config follows the Go tool standards: shared `~/.config/tools/fireplace/config.json`, project-local `.local/tools/fireplace/config-local.json` (wins on conflict). Missing config means defaults.
+
+Go 1.24 module `fireplace`; entry point `cmd/fireplace` (command `fp`), packages under `internal/`.

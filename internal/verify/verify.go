@@ -46,7 +46,7 @@ func roundTrip(ctx context.Context, cfg config.Config) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	defer session.Close()
+	defer func() { _ = session.Close() }()
 	if err := session.Send("Reply with the single word: ok"); err != nil {
 		return Report{}, err
 	}
