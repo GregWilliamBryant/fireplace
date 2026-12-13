@@ -31,7 +31,9 @@ spec is Complete, whatever a report claims.
 
 A session is ended with SIGTERM and killed only if it has not exited shortly
 after: killing Claude outright leaves the commands it is running behind. Windows
-has no such signal, so there it is killed at once.
+has no such signal, so there it is killed at once. The session is over only when
+Claude has exited, so keep reading its output after cancelling; stop reading
+after the grace period, since a process it left behind can hold the output open.
 
 A missing or invalid report is recorded as `unknown` with the reason, and the loop
 carries on.

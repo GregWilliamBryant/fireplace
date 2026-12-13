@@ -67,6 +67,11 @@ func start(ctx context.Context, path, dir string, args []string, g *gate) (*Sess
 		cancel()
 		return nil, fmt.Errorf("start claude: %w", err)
 	}
+	// WaitDelay takes effect only in Wait, which is not reached while the output
+	// is being read, and whatever claude left running can hold that open.
+	context.AfterFunc(ctx, func() {
+		time.AfterFunc(shutdownGrace, func() { _ = stdout.Close() })
+	})
 	s := &Session{stdin: stdin, events: make(chan event.Event, 64), done: make(chan struct{}), cancel: cancel, gate: g}
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 0, 64*1024), maxLine)
@@ -140,10 +145,10 @@ func (s *Session) pump(ctx context.Context, cmd *exec.Cmd, scanner *bufio.Scanne
 				}
 			}
 		}
+		// A cancelled session drops its events but is still read to the end, so
+		// that it is over only when claude has exited.
 		for _, e := range events {
-			if !s.emit(ctx, e) {
-				return
-			}
+			s.emit(ctx, e)
 		}
 	}
 	if err := cmd.Wait(); err != nil && ctx.Err() == nil {
@@ -151,12 +156,10 @@ func (s *Session) pump(ctx context.Context, cmd *exec.Cmd, scanner *bufio.Scanne
 	}
 }
 
-func (s *Session) emit(ctx context.Context, e event.Event) bool {
+func (s *Session) emit(ctx context.Context, e event.Event) {
 	select {
 	case s.events <- e:
-		return true
 	case <-ctx.Done():
-		return false
 	}
 }
 
