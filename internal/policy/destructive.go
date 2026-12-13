@@ -43,6 +43,10 @@ func (s *shell) forbiddenCloud(name string, args []word) {
 		said[i] = w.text
 	}
 	if name == "kubectl" && len(said) > 1 && said[0] == "delete" {
+		// "delete ns/x" is "delete ns x".
+		if kind, object, joined := strings.Cut(said[1], "/"); joined {
+			said = slices.Concat([]string{said[0], kind, object}, said[2:])
+		}
 		if said[1] == "ns" || said[1] == "namespaces" {
 			said[1] = "namespace"
 		}
@@ -91,6 +95,10 @@ func (s *shell) forbiddenDocker(name string, args []word) {
 		return
 	}
 	switch args[0].text {
+	case "volume":
+		if len(args) > 1 && args[1].text == "prune" {
+			s.forbid("%s volume prune deletes data volumes", name)
+		}
 	case "system":
 		if len(args) > 1 && args[1].text == "prune" && hasFlag(args, 0, "--volumes") {
 			s.forbid("%s system prune --volumes deletes data volumes", name)

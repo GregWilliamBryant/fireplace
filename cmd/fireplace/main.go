@@ -9,22 +9,27 @@ import (
 	"os/exec"
 	"os/signal"
 	"strings"
+	"syscall"
 
 	"fireplace/internal/claude"
 	"fireplace/internal/communication"
 	"fireplace/internal/config"
+	"fireplace/internal/loop"
 	"fireplace/internal/presentation"
 	"fireplace/internal/provision"
 	"fireplace/internal/verify"
 )
 
 const synopsis = `usage: fp [flags] [message]
+       fp -spec name [-iterations n]    loop over a spec until it is Complete (unattended)
        fp [flags] init [-claude path]   prepare this folder, add the safety baseline and check claude
        fp [flags] test                  check claude is available
        fp hook                          answer a Claude Code PreToolUse hook (run by claude)
 
 With no flags or arguments, fp chats with claude interactively. A message
-argument sends it once and exits (unattended).
+argument sends it once and exits (unattended). -spec runs up to -iterations
+fresh sessions on .local/specs/<name>/spec.md, stopping when its State is
+Complete, when it needs direction or when claude fails.
 
 Config: ~/.config/tools/fireplace/config.json, overridden by
 <repo>/.local/tools/fireplace/config-local.json. Missing config means defaults.
@@ -56,7 +61,7 @@ func parse(flags *flag.FlagSet, args []string) error {
 }
 
 func run(args []string) error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	dir, err := os.Getwd()
 	if err != nil {
@@ -64,6 +69,8 @@ func run(args []string) error {
 	}
 	flags := flag.NewFlagSet("fp", flag.ContinueOnError)
 	requested := flags.String("mode", "", "override the communication mode: interactive, reporting or unattended (default: interactive for chat, unattended for a message)")
+	spec := flags.String("spec", "", "loop over the named spec in .local/specs")
+	iterations := flags.Int("iterations", loop.DefaultLimit, "most iterations a -spec run makes")
 	flags.Usage = func() {
 		_, _ = fmt.Fprintln(flags.Output(), synopsis)
 		flags.PrintDefaults()
@@ -72,6 +79,18 @@ func run(args []string) error {
 		return err
 	}
 	rest := flags.Args()
+	given := map[string]bool{}
+	flags.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	switch {
+	case given["spec"] && (len(rest) > 0 || given["mode"]):
+		return usageError(flags, "-spec takes no message, command or -mode")
+	case given["iterations"] && !given["spec"]:
+		return usageError(flags, "-iterations applies only with -spec")
+	case *iterations < 1:
+		return usageError(flags, "-iterations must be at least 1")
+	case given["spec"]:
+		return runSpec(ctx, os.Stdout, dir, *spec, *iterations)
+	}
 	if len(rest) > 0 {
 		switch rest[0] {
 		case "init":
@@ -85,6 +104,12 @@ func run(args []string) error {
 		}
 	}
 	return converse(ctx, dir, strings.Join(rest, " "), *requested)
+}
+
+func usageError(flags *flag.FlagSet, message string) error {
+	_, _ = fmt.Fprintln(flags.Output(), message)
+	flags.Usage()
+	return errUsage
 }
 
 func initialize(ctx context.Context, dir string, args []string) error {
