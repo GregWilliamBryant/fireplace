@@ -123,6 +123,34 @@ func TestHistoryTotalsTheSpecsRecords(t *testing.T) {
 	}
 }
 
+func TestHeaderMovesToTheTaskTakenUpWhileAnotherWaits(t *testing.T) {
+	s := Spec{Root: t.TempDir(), Name: "demo"}
+	writeSpec(t, s, "In progress", "- [ ] T1 — a\n- [ ] T2 — b")
+	sessions := []string{"- [C] T1 — a\n- [ ] T2 — b", "- [C] T1 — a\n- [P] T2 — b"}
+	var watches []func(time.Time) Status
+	var during []string
+	engine := Engine{
+		Spec: s, Limit: 2,
+		Agent: AgentFunc(func(context.Context, string) (json.RawMessage, error) {
+			writeSpec(t, s, "In progress", sessions[len(during)])
+			during = append(during, watches[len(watches)-1](time.Now()).Task)
+			return json.RawMessage(`{"schema_version":1,"outcome":"progress","markers":[],"summary":"worked"}`), nil
+		}),
+		Started: func(w func(time.Time) Status) { watches = append(watches, w) },
+	}
+	if _, err := engine.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(during, []string{"T1", "T2"}) {
+		t.Errorf("shown during each iteration: %v", during)
+	}
+	// The display may ask while the run records the iteration, so what it asks
+	// must not share the run's totals.
+	if attempts := watches[1](time.Now()).Attempts; attempts != 1 {
+		t.Errorf("the second iteration's header counts later records: attempt %d", attempts)
+	}
+}
+
 func TestStatusFollowsTheTaskAndContinuesFromEarlierRuns(t *testing.T) {
 	s := Spec{Root: t.TempDir(), Name: "demo"}
 	writeSpec(t, s, "In progress", "- [ ] T1 — a\n- [ ] T2 — b")

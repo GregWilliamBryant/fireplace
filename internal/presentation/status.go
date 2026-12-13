@@ -65,6 +65,8 @@ func ShowLoop(out io.Writer, pinned bool, run func(LoopDisplay)) error {
 		tea.WithContext(ctx), tea.WithOutput(out), tea.WithInput(nil),
 		tea.WithoutSignalHandler(), tea.WithAltScreen())
 	display := &pinnedDisplay{program: program}
+	restore := silenceEcho(out)
+	defer restore()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

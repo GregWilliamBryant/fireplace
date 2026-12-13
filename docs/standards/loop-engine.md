@@ -51,8 +51,9 @@ only those with a `T<n>` identifier can be shown or counted.
   marker moved (one still underway first), else the one underway.
 - A report that differs from `spec.md`, on the task or on completion, is logged
   as `disagreement` and printed. A task merely added to the list has not moved.
-- The header shows the task underway, preferring the one last worked on. An
-  iteration under way counts as an attempt on it.
+- The header shows the task underway, preferring the one last worked on. During
+  an iteration, a task whose marker has moved takes precedence, and the
+  iteration counts as an attempt on the task shown.
 - The report needs no field for the header beyond the task and outcome.
 - Spec time is the sum of iteration times, not time since the first run.
 
@@ -61,8 +62,11 @@ Moving or deleting the log resets them.
 
 On a terminal the header is pinned above the latest output, which is all printed
 when the run ends. The display reads no input and handles no signals, so Ctrl-C
-behaves as it does without it. Otherwise the header is printed as a line at the
-start and end of each iteration.
+behaves as it does without it. It turns terminal echo off while it is up: a
+typed Enter would otherwise scroll the header away. Otherwise the header is
+printed as a line at the start and end of each iteration. Terminal behaviour is
+tested on a pseudo-terminal, on Linux only
+(`cmd/fireplace/terminal_linux_test.go`).
 
 ## Files
 
