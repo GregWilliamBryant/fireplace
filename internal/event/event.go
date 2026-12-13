@@ -64,6 +64,14 @@ type Completed struct {
 
 type Failed struct{ Err error }
 
+// Denied reports that fp refused a tool call.
+type Denied struct {
+	ID     string
+	Tool   string
+	Target string
+	Reason string
+}
+
 func (SessionStarted) event() {}
 func (StatusChanged) event()  {}
 func (ContextUsed) event()    {}
@@ -75,3 +83,4 @@ func (ToolCalled) event()     {}
 func (ToolReturned) event()   {}
 func (Completed) event()      {}
 func (Failed) event()         {}
+func (Denied) event()         {}

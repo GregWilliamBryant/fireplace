@@ -72,6 +72,8 @@ func skinOf(a activity.Activity) skin {
 			return brick
 		}
 		return stone
+	case activity.Danger:
+		return brick
 	case activity.Notice:
 		if a.Failed {
 			return brick

@@ -33,6 +33,9 @@ func Protocol(mode Mode, structured bool) string {
 	return strings.Join(parts, "\n\n")
 }
 
+// Governed tells an agent how to work in a run where every tool call is checked.
+func Governed() string { return read("governed") }
+
 func read(name string) string {
 	data, err := texts.ReadFile("text/" + name + ".md")
 	if err != nil {

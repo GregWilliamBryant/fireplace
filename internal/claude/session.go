@@ -10,6 +10,7 @@ import (
 	"io"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
 	"fireplace/internal/config"
@@ -22,15 +23,25 @@ const (
 )
 
 type Session struct {
-	stdin  io.WriteCloser
-	events chan event.Event
-	done   chan struct{}
-	cancel context.CancelFunc
+	mu      sync.Mutex // serialises writes to stdin
+	stdin   io.WriteCloser
+	events  chan event.Event
+	done    chan struct{}
+	cancel  context.CancelFunc
+	gate    *gate // nil unless fp governs permissions
+	cleanup func()
 }
 
+// Start starts a session under Claude's own permissions.
 func Start(ctx context.Context, cfg config.Config, appended string) (*Session, error) {
+	return start(ctx, cfg.Path, "", arguments(cfg, appended), nil)
+}
+
+func start(ctx context.Context, path, dir string, args []string, g *gate) (*Session, error) {
 	ctx, cancel := context.WithCancel(ctx)
-	cmd := exec.CommandContext(ctx, cfg.Path, arguments(cfg, appended)...)
+	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Dir = dir
+	cmd.WaitDelay = shutdownGrace
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		cancel()
@@ -47,8 +58,22 @@ func Start(ctx context.Context, cfg config.Config, appended string) (*Session, e
 		cancel()
 		return nil, fmt.Errorf("start claude: %w", err)
 	}
-	s := &Session{stdin: stdin, events: make(chan event.Event, 64), done: make(chan struct{}), cancel: cancel}
-	go s.pump(ctx, cmd, stdout, &stderr)
+	s := &Session{stdin: stdin, events: make(chan event.Event, 64), done: make(chan struct{}), cancel: cancel, gate: g}
+	scanner := bufio.NewScanner(stdout)
+	scanner.Buffer(make([]byte, 0, 64*1024), maxLine)
+	if g != nil {
+		timeout := time.AfterFunc(handshakeTimeout, cancel)
+		err := register(stdin, scanner)
+		if !timeout.Stop() && err == nil {
+			err = errors.New("claude did not accept the permission hook in time")
+		}
+		if err != nil {
+			cancel()
+			_ = cmd.Wait()
+			return nil, fmt.Errorf("refusing to start: %w", exitError(err, stderr.String()))
+		}
+	}
+	go s.pump(ctx, cmd, scanner, &stderr)
 	return s, nil
 }
 
@@ -63,7 +88,13 @@ func (s *Session) Send(prompt string) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.stdin.Write(append(line, '\n'))
+	return s.write(line)
+}
+
+func (s *Session) write(line []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.stdin.Write(append(line, '\n'))
 	return err
 }
 
@@ -76,17 +107,30 @@ func (s *Session) Close() error {
 		<-s.done
 	}
 	s.cancel()
+	if s.cleanup != nil {
+		s.cleanup()
+	}
 	return nil
 }
 
-func (s *Session) pump(ctx context.Context, cmd *exec.Cmd, stdout io.Reader, stderr *bytes.Buffer) {
+func (s *Session) pump(ctx context.Context, cmd *exec.Cmd, scanner *bufio.Scanner, stderr *bytes.Buffer) {
 	defer close(s.done)
 	defer close(s.events)
 	d := newDecoder()
-	scanner := bufio.NewScanner(stdout)
-	scanner.Buffer(make([]byte, 0, 64*1024), maxLine)
 	for scanner.Scan() {
-		for _, e := range d.decode(scanner.Bytes()) {
+		events := d.decode(scanner.Bytes())
+		if s.gate != nil {
+			if reply, denied, ok := s.gate.answer(scanner.Bytes()); ok {
+				// A lost reply blocks the call, so a write error needs no handling.
+				if reply != nil {
+					_ = s.write(reply)
+				}
+				if denied != nil {
+					events = append(events, *denied)
+				}
+			}
+		}
+		for _, e := range events {
 			if !s.emit(ctx, e) {
 				return
 			}

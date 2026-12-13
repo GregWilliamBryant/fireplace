@@ -56,6 +56,20 @@ func TestLocalWinsOverSharedAndFindsRepoRoot(t *testing.T) {
 	}
 }
 
+func TestDenyRulesAccumulateAcrossFiles(t *testing.T) {
+	repo, _ := isolate(t)
+	shared, _ := sharedPath()
+	write(t, shared, `{"deny":[{"match":"shared"}]}`)
+	write(t, filepath.Join(repo, ".local/tools/"+toolName+"/config-local.json"), `{"deny":[{"match":"local"}],"permission_mode":"auto"}`)
+	c, err := Load(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Deny) != 2 || c.Deny[0].Match != "shared" || c.Deny[1].Match != "local" || c.PermissionMode != "auto" {
+		t.Fatalf("got %+v", c)
+	}
+}
+
 func TestInvalidJSONNamesFileAndIsNotOverwritten(t *testing.T) {
 	repo, _ := isolate(t)
 	local := filepath.Join(repo, ".local/tools/"+toolName+"/config-local.json")

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"fireplace/internal/policy"
 )
 
 const toolName = "fireplace"
@@ -14,6 +16,9 @@ type Config struct {
 	Path   string          `json:"path"`
 	Args   []string        `json:"args"`
 	Schema json.RawMessage `json:"schema,omitempty"`
+	// PermissionMode and Deny govern unattended runs only.
+	PermissionMode string        `json:"permission_mode,omitempty"`
+	Deny           []policy.Rule `json:"deny,omitempty"`
 }
 
 func Default(claudePath string) Config {
@@ -45,9 +50,13 @@ func overlay(path string, c *Config) error {
 	if err != nil {
 		return err
 	}
+	// Deny rules accumulate across files, so one cannot drop another's.
+	earlier := c.Deny
+	c.Deny = nil
 	if err := json.Unmarshal(data, c); err != nil {
 		return fmt.Errorf("invalid config %s: %w", path, err)
 	}
+	c.Deny = append(earlier, c.Deny...)
 	return nil
 }
 
@@ -94,10 +103,11 @@ func sharedPath() (string, error) {
 }
 
 func localPath(dir string) string {
-	return filepath.Join(repoRoot(dir), ".local", "tools", toolName, "config-local.json")
+	return filepath.Join(RepoRoot(dir), ".local", "tools", toolName, "config-local.json")
 }
 
-func repoRoot(dir string) string {
+// RepoRoot is the repository holding dir, or dir itself outside one.
+func RepoRoot(dir string) string {
 	for d := dir; ; {
 		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
 			return d
