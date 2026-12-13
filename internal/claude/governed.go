@@ -66,7 +66,11 @@ func StartGoverned(ctx context.Context, cfg config.Config, appended, root string
 	if err != nil {
 		return nil, err
 	}
-	engine, err := policy.New(root, home, protected, cfg.Deny)
+	rules, err := projectRules(root)
+	if err != nil {
+		return nil, err
+	}
+	engine, err := policy.New(root, home, protected, append(slices.Clone(cfg.Deny), rules...))
 	if err != nil {
 		return nil, err
 	}

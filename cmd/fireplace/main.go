@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strings"
 
@@ -18,8 +19,9 @@ import (
 )
 
 const synopsis = `usage: fp [flags] [message]
-       fp [flags] init [-claude path]   prepare this folder and check claude is available
+       fp [flags] init [-claude path]   prepare this folder, add the safety baseline and check claude
        fp [flags] test                  check claude is available
+       fp hook                          answer a Claude Code PreToolUse hook (run by claude)
 
 With no flags or arguments, fp chats with claude interactively. A message
 argument sends it once and exits (unattended).
@@ -76,6 +78,10 @@ func run(args []string) error {
 			return initialize(ctx, dir, rest[1:])
 		case "test":
 			return test(ctx, dir)
+		case "hook":
+			if len(rest) == 1 {
+				return claude.Hook(os.Stdin, os.Stdout)
+			}
 		}
 	}
 	return converse(ctx, dir, strings.Join(rest, " "), *requested)
@@ -83,20 +89,52 @@ func run(args []string) error {
 
 func initialize(ctx context.Context, dir string, args []string) error {
 	flags := flag.NewFlagSet("init", flag.ContinueOnError)
-	claudePath := flags.String("claude", "claude", "path or name of the claude executable")
+	claudePath := flags.String("claude", "", "path or name of the claude executable (default claude)")
 	flags.Usage = func() {
-		_, _ = fmt.Fprintln(flags.Output(), "usage: fp init [-claude path]\n\nWrites the project-local config (.local/tools/fireplace/config-local.json).\n\nflags:")
+		_, _ = fmt.Fprintln(flags.Output(), "usage: fp init [-claude path]\n\nWrites the project-local config (.local/tools/fireplace/config-local.json), and adds the\nsafety baseline to .claude/settings.json and .claude/hooks/ in this folder. Existing\nentries are kept.\n\nflags:")
 		flags.PrintDefaults()
 	}
 	if err := parse(flags, args); err != nil {
 		return err
 	}
-	cfg, location, err := provision.WorkingFolder(dir, *claudePath)
+	if err := installBaseline(dir); err != nil {
+		return err
+	}
+	cfg, location, wrote, err := provision.WorkingFolder(dir, *claudePath)
 	if err != nil {
 		return err
 	}
-	fmt.Println("wrote", location)
+	if wrote {
+		fmt.Println("wrote", location)
+	} else {
+		fmt.Println("kept", location)
+	}
 	return report(ctx, cfg)
+}
+
+func installBaseline(dir string) error {
+	done, err := claude.Install(dir)
+	if err != nil {
+		return err
+	}
+	if done.HookExists {
+		fmt.Println("kept", done.HookFile, "(already there, left unchanged)")
+	} else {
+		fmt.Println("wrote", done.HookFile)
+	}
+	if done.Added > 0 || done.Hooked {
+		hook := "hook already registered"
+		if done.Hooked {
+			hook = "registered the hook"
+		}
+		fmt.Printf("updated %s: added %d deny rules, %s\n", done.Settings, done.Added, hook)
+	} else {
+		fmt.Println("kept", done.Settings, "(baseline already in place)")
+	}
+	if _, err := exec.LookPath("fp"); err != nil {
+		fmt.Println("warning: fp is not on PATH, so the hook cannot run; install it with make install")
+	}
+	return nil
 }
 
 func test(ctx context.Context, dir string) error {

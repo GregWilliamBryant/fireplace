@@ -23,6 +23,29 @@ permission system.
   `~/.docker/config.json`).
 - Shell commands that cannot be parsed.
 
+## In a plain Claude session
+
+`fp init` adds to the project in the working directory:
+
+- `permissions.deny` rules in `.claude/settings.json`, for what Claude's rule
+  language can express precisely.
+- A `PreToolUse` hook for every tool, `fp hook`, which applies all the checks.
+- `.claude/hooks/fp-guard.json`, the project's own denials, in the form of the
+  `deny` setting in [unattended-policy.md](unattended-policy.md). The hook and
+  unattended runs both apply them. An invalid file denies everything until fixed.
+
+Existing settings are kept: missing entries are appended, an existing hook file is
+left alone, and nothing is written when the baseline is already in place. A
+rewritten `settings.json` has its keys sorted.
+
+The hook command is just `fp hook`, so it runs in `sh`, Git Bash and PowerShell
+with no other tools, and it replies in JSON rather than by exit status. It only
+denies, never allows. If `fp` is not on `PATH` the hook fails without blocking
+and only the deny rules apply.
+
+The Claude form of the baseline is generated in `internal/claude/baseline.go`
+from the agent-neutral lists, so another agent would need only its own adapter.
+
 ## Limits
 
 The same limits as the unattended policy apply: it judges the text of a call. It
