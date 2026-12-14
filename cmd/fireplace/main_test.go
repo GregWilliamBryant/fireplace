@@ -72,4 +72,9 @@ func TestSpecFlagsAreChecked(t *testing.T) {
 			t.Errorf("%q: %v", name, err)
 		}
 	}
+	// After "--" everything is the message. An unknown -mode stops the run before
+	// claude would be started.
+	if err := run([]string{"-mode", "chatty", "--", "what", "does", "-spec", "do"}); err == nil || !strings.Contains(err.Error(), "unknown mode") {
+		t.Errorf("a message after -- was not taken literally: %v", err)
+	}
 }
