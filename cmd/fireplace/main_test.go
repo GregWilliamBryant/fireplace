@@ -45,7 +45,7 @@ func TestUsageDocumentsSpec(t *testing.T) {
 	if err != nil || !errors.Is(runErr, flag.ErrHelp) {
 		t.Fatal(runErr, err)
 	}
-	for _, want := range []string{"fp -spec name", "-spec string"} {
+	for _, want := range []string{"fp -spec name", "-spec string", "fp -specs", "  -specs\n"} {
 		if !strings.Contains(string(usage), want) {
 			t.Errorf("usage lacks %q:\n%s", want, usage)
 		}

@@ -13,19 +13,29 @@ import (
 )
 
 var (
-	stateLine = regexp.MustCompile(`(?m)^\*\*State:\*\*(.*)$`)
-	heading   = regexp.MustCompile(`^##? `)
+	stateLine     = regexp.MustCompile(`(?m)^\*\*State:\*\*(.*)$`)
+	milestoneLine = regexp.MustCompile(`(?m)^\*\*Milestone:\*\*(.*)$`)
+	linkText      = regexp.MustCompile(`^\[([^\]]*)\]`)
+	heading       = regexp.MustCompile(`^##? `)
 	// A list item with a marker. The identifier may open a link or bold text.
 	taskLine = regexp.MustCompile(`^\s*[-*] (\[[ PCXx]\])\s+(?:\[|\*\*)?(T\d+[a-z]?\b)?`)
 )
 
-const completeState = "Complete"
+// Spec states, as the agentic project standards define them.
+const (
+	todoState       = "Todo"
+	inProgressState = "In progress"
+	completeState   = "Complete"
+)
+
+var errNoState = errors.New("has no **State:** line")
 
 // Task markers, as the agentic project standards define them.
 const (
 	markerTodo         = "[ ]"
 	markerInProgress   = "[P]"
 	markerCodeComplete = "[C]"
+	markerDone         = "[X]"
 )
 
 // Spec is a specification workspace in a repository.
@@ -36,8 +46,9 @@ type Spec struct {
 
 // Document is what fp reads from spec.md.
 type Document struct {
-	State string
-	Tasks []Task
+	State     string
+	Milestone string // its name; empty if none is given
+	Tasks     []Task
 }
 
 // Task is an entry in the spec's task list.
@@ -53,11 +64,10 @@ func Find(root, name string) (Spec, error) {
 	if !validName(name) {
 		return s, fmt.Errorf("invalid spec name %q: give the name of a folder in .local/specs", name)
 	}
-	info, err := os.Stat(filepath.Join(root, ".local"))
-	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
-		return s, fmt.Errorf("no .local folder in %s: run fp from the root of a repository that has specs", root)
+	if err := checkLocal(root); err != nil {
+		return s, err
 	}
-	_, err = s.Read()
+	_, err := s.Read()
 	if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
 		return s, err
 	}
@@ -70,6 +80,14 @@ func Find(root, name string) (Spec, error) {
 		known = "specs: " + strings.Join(names, ", ")
 	}
 	return s, fmt.Errorf("no spec %q: %s does not exist; %s", name, s.Path(), known)
+}
+
+func checkLocal(root string) error {
+	info, err := os.Stat(filepath.Join(root, ".local"))
+	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
+		return fmt.Errorf("no .local folder in %s: run fp from the root of a repository that has specs", root)
+	}
+	return nil
 }
 
 // Names lists, in order, the folders in root/.local/specs that hold a spec.md.
@@ -100,7 +118,7 @@ func validName(name string) bool {
 // Path is spec.md relative to the root, with forward slashes.
 func (s Spec) Path() string { return path.Join(".local", "specs", s.Name, "spec.md") }
 
-// Read reads the spec's state and the tasks listed under "## Tasks".
+// Read reads the spec's state, milestone and the tasks listed under "## Tasks".
 func (s Spec) Read() (Document, error) {
 	var doc Document
 	data, err := os.ReadFile(filepath.Join(s.Root, filepath.FromSlash(s.Path())))
@@ -109,9 +127,15 @@ func (s Spec) Read() (Document, error) {
 	}
 	match := stateLine.FindSubmatch(data)
 	if match == nil {
-		return doc, fmt.Errorf("%s has no **State:** line", s.Path())
+		return doc, fmt.Errorf("%s %w", s.Path(), errNoState)
 	}
 	doc.State = strings.TrimSpace(string(match[1]))
+	if m := milestoneLine.FindSubmatch(data); m != nil {
+		doc.Milestone = strings.TrimSpace(string(m[1]))
+		if link := linkText.FindStringSubmatch(doc.Milestone); link != nil {
+			doc.Milestone = strings.TrimSpace(link[1])
+		}
+	}
 	inTasks := false
 	for _, line := range strings.Split(string(data), "\n") {
 		if heading.MatchString(line) {
@@ -121,6 +145,16 @@ func (s Spec) Read() (Document, error) {
 		}
 	}
 	return doc, nil
+}
+
+// Progress counts the tasks marked done, out of all that are listed.
+func (d Document) Progress() (done, total int) {
+	for _, t := range d.Tasks {
+		if t.Marker == markerDone {
+			done++
+		}
+	}
+	return done, len(d.Tasks)
 }
 
 func (d Document) marker(id string) string {

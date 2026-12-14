@@ -24,6 +24,21 @@ func isTerminal(out io.Writer) bool {
 	return ok && term.IsTerminal(f.Fd()) && os.Getenv("TERM") != "dumb"
 }
 
+// listSpecs prints every spec in the folder and where it stands, in colour only
+// on a terminal.
+func listSpecs(out io.Writer, dir string) error {
+	specs, err := loop.List(dir)
+	if err != nil {
+		return errors.New(presentation.Plain(err.Error()))
+	}
+	if len(specs) == 0 {
+		_, err = fmt.Fprintln(out, "there are no specs in .local/specs")
+		return err
+	}
+	_, err = io.WriteString(out, presentation.SpecList(specs, isTerminal(out)))
+	return err
+}
+
 // runSpec loops over the spec until it is Complete, showing where it stands and
 // printing a line for each iteration and every refused tool call.
 func runSpec(ctx context.Context, out io.Writer, dir, name string, limit int) error {
