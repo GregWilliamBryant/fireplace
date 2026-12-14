@@ -29,7 +29,8 @@ func isTerminal(out io.Writer) bool {
 func runSpec(ctx context.Context, out io.Writer, dir, name string, limit int) error {
 	spec, err := loop.Find(dir, name)
 	if err != nil {
-		return err
+		// The message can name folders found on disk.
+		return errors.New(presentation.Plain(err.Error()))
 	}
 	cfg, err := config.Load(dir)
 	if err != nil {
@@ -38,7 +39,12 @@ func runSpec(ctx context.Context, out io.Writer, dir, name string, limit int) er
 	// The loop report replaces the configured summary schema: fp has to be able
 	// to read what comes back.
 	cfg.Schema = loop.Schema()
-	appended := communication.Protocol(communication.Unattended, true) + "\n\n" + communication.Loop()
+	// A loop runs on Claude's default model, whatever chat is configured to use.
+	var removed bool
+	if cfg.Args, removed = claude.WithoutModel(cfg.Args); removed {
+		_, _ = fmt.Fprintln(out, `-spec uses Claude's default model: --model in config "args" is not passed`)
+	}
+	appended := communication.Protocol(communication.Unattended, true) + "\n\n" + communication.Loop(spec.Path())
 
 	var display presentation.LoopDisplay
 	line := func(format string, args ...any) { display.Print(fmt.Sprintf(format, args...)) }

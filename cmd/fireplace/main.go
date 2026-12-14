@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -81,8 +82,11 @@ func run(args []string) error {
 	rest := flags.Args()
 	given := map[string]bool{}
 	flags.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	// Flag parsing stops at the first argument, so a -spec after a message would
+	// otherwise be sent to claude as part of it.
+	trailingSpec := len(rest) > 1 && slices.ContainsFunc(rest[1:], isSpecFlag)
 	switch {
-	case given["spec"] && (len(rest) > 0 || given["mode"]):
+	case trailingSpec || given["spec"] && (len(rest) > 0 || given["mode"]):
 		return usageError(flags, "-spec takes no message, command or -mode")
 	case given["iterations"] && !given["spec"]:
 		return usageError(flags, "-iterations applies only with -spec")
@@ -104,6 +108,11 @@ func run(args []string) error {
 		}
 	}
 	return converse(ctx, dir, strings.Join(rest, " "), *requested)
+}
+
+func isSpecFlag(arg string) bool {
+	name, _, _ := strings.Cut(arg, "=")
+	return name == "-spec" || name == "--spec"
 }
 
 func usageError(flags *flag.FlagSet, message string) error {

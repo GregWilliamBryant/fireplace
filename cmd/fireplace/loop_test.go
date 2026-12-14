@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -18,6 +19,7 @@ case "$1" in
 --help) echo '--permission-prompts <target>'; exit ;;
 --version) echo '2.2.0 (Claude Code)'; exit ;;
 esac
+printf '%s\0' "$@" > .local/args
 read line
 echo '{"type":"control_response","response":{"subtype":"success","request_id":"fp-initialize","response":{}}}'
 read line
@@ -35,7 +37,7 @@ func TestPipedRunPrintsTheHeaderAtEachBoundary(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", home)
 	t.Setenv("CLAUDE_CONFIG_DIR", home)
 	claudePath := filepath.Join(home, "claude")
-	cfg, err := json.Marshal(map[string]string{"path": claudePath})
+	cfg, err := json.Marshal(map[string]any{"path": claudePath, "args": []string{"--model", "opus"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,6 +64,7 @@ func TestPipedRunPrintsTheHeaderAtEachBoundary(t *testing.T) {
 		return strings.Split(strings.TrimSpace(times.ReplaceAllString(out.String(), "Ns")), "\n")
 	}
 	want := []string{
+		`-spec uses Claude's default model: --model in config "args" is not passed`,
 		"◆ demo · no task · iteration 1/1 · spec Ns",
 		"iteration 1 · progress · T1 · worked · Ns",
 		"iteration 1 · spec.md is taken over the report: the report names task T2 but spec.md shows T1",
@@ -70,8 +73,24 @@ func TestPipedRunPrintsTheHeaderAtEachBoundary(t *testing.T) {
 	if got := run(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("first run:\n%s", strings.Join(got, "\n"))
 	}
+	sent, err := os.ReadFile(filepath.Join(root, ".local", "args"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Split(string(sent), "\x00")
+	if slices.Contains(args, "--model") || slices.Contains(args, "opus") {
+		t.Errorf("a model was passed: %q", args)
+	}
+	i := slices.Index(args, "--append-system-prompt")
+	if i < 0 {
+		t.Fatalf("no prompt in %q", args)
+	}
+	lines := strings.Split(args[i+1], "\n")
+	if !strings.Contains(args[i+1], "`.local/specs/demo/spec.md`") || !strings.Contains(lines[len(lines)-1], "promotion") {
+		t.Errorf("the prompt does not name the spec and end with promotion:\n%s", args[i+1])
+	}
 	// The next run carries on from what was recorded.
-	if got := run(); got[0] != "◆ demo · T1 · iteration 1/1 · attempt 2 · task Ns · spec Ns" {
+	if got := run(); got[1] != "◆ demo · T1 · iteration 1/1 · attempt 2 · task Ns · spec Ns" {
 		t.Errorf("second run:\n%s", strings.Join(got, "\n"))
 	}
 }

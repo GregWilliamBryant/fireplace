@@ -2,6 +2,9 @@ package main
 
 import (
 	"errors"
+	"flag"
+	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -28,12 +31,35 @@ func TestModeFollowsHowItWasRun(t *testing.T) {
 	}
 }
 
+func TestUsageDocumentsSpec(t *testing.T) {
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr := os.Stderr
+	os.Stderr = write
+	runErr := run([]string{"-h"})
+	os.Stderr = stderr
+	_ = write.Close()
+	usage, err := io.ReadAll(read)
+	if err != nil || !errors.Is(runErr, flag.ErrHelp) {
+		t.Fatal(runErr, err)
+	}
+	for _, want := range []string{"fp -spec name", "-spec string"} {
+		if !strings.Contains(string(usage), want) {
+			t.Errorf("usage lacks %q:\n%s", want, usage)
+		}
+	}
+}
+
 func TestSpecFlagsAreChecked(t *testing.T) {
 	t.Chdir(t.TempDir())
 	for _, args := range [][]string{
 		{"-spec", "demo", "do it"},
 		{"-spec", "demo", "init"},
 		{"-spec", "demo", "-mode", "reporting"},
+		{"fix it", "-spec", "demo"},
+		{"fix", "it", "--spec=demo"},
 		{"-iterations", "3"},
 		{"-spec", "demo", "-iterations", "0"},
 	} {

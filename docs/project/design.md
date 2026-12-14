@@ -39,7 +39,7 @@ An engineer manages many projects with the same vocabulary for specs, tasks, des
 ### MS 1 — Long-running sessions with short-form calls — Todo
 A back-and-forth conversation in a single context, in auto mode. Model and session name are parameters, so one short command starts or resumes a named session.
 
-### MS 2 — Spec discovery and agentic loops — Todo
+### MS 2 — Spec discovery and agentic loops — In progress
 `fp` lists specs with their state, highlights unfinished ones, and starts or resumes the one you choose, so an unattended loop is one command away.
 
 ### MS 3 — Maintained loop prompt — Todo

@@ -5,10 +5,30 @@ session ([unattended policy](unattended-policy.md)). It keeps no delivery state:
 the `**State:**` line of `.local/specs/<name>/spec.md` alone says whether the
 spec is Complete, whatever a report claims.
 
+## Selecting a spec
+
+`fp -spec <name>` takes the name of a folder in `.local/specs/` that holds a
+`spec.md`; `loop.Find` checks it and `loop.Names` lists them. A loop runs on
+Claude's default model: `--model` in the config's `args` is dropped, with a
+notice.
+
+## Iteration prompt
+
+`internal/communication/text/loop.md` is `fp`'s form of the canonical prompt in
+[the standards](agentic-project-standards.md), section 10: it names the spec by
+path and ends with the promotion check. It goes last in the appended system
+prompt, so keep that check as its final line.
+
+`fp` neither reads nor writes `.local/agent/prompt.md`. That file remains the
+entry point for external tooling, and anything an engineer adds to it does not
+reach `fp -spec`: put such instructions in the spec or in durable documentation.
+Whether `fp` should maintain the file is the roadmap's maintained loop prompt
+milestone.
+
 ## Contract
 
 - The user turn is `loop.Request` as JSON. The instructions that go with it are
-  in `internal/communication/text/loop.md`.
+  the iteration prompt.
 - The reply is `loop.Report`. Its JSON schema is generated from the type, passed
   with `--json-schema`, and checked again by `fp`. Change the type, not the
   schema; bump `loop.SchemaVersion` for an incompatible change.
