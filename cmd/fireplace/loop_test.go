@@ -55,7 +55,7 @@ func TestPipedRunPrintsTheHeaderAtEachBoundary(t *testing.T) {
 	}
 
 	times := regexp.MustCompile(`\d+\.\ds`)
-	run := func() []string {
+	piped := func() []string {
 		var out bytes.Buffer
 		err := runSpec(context.Background(), &out, root, "demo", 1)
 		if err == nil || !strings.Contains(err.Error(), "iteration limit") {
@@ -70,7 +70,7 @@ func TestPipedRunPrintsTheHeaderAtEachBoundary(t *testing.T) {
 		"iteration 1 · spec.md is taken over the report: the report names task T2 but spec.md shows T1",
 		"◆ demo · T1 · iteration 1/1 · attempt 1 · task Ns · spec Ns",
 	}
-	if got := run(); strings.Join(got, "\n") != strings.Join(want, "\n") {
+	if got := piped(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("first run:\n%s", strings.Join(got, "\n"))
 	}
 	sent, err := os.ReadFile(filepath.Join(root, ".local", "args"))
@@ -90,7 +90,12 @@ func TestPipedRunPrintsTheHeaderAtEachBoundary(t *testing.T) {
 		t.Errorf("the prompt does not name the spec and end with promotion:\n%s", args[i+1])
 	}
 	// The next run carries on from what was recorded.
-	if got := run(); got[1] != "◆ demo · T1 · iteration 1/1 · attempt 2 · task Ns · spec Ns" {
+	if got := piped(); got[1] != "◆ demo · T1 · iteration 1/1 · attempt 2 · task Ns · spec Ns" {
 		t.Errorf("second run:\n%s", strings.Join(got, "\n"))
+	}
+	// The command line reaches the same loop from the working directory.
+	t.Chdir(root)
+	if err := run([]string{"-spec", "demo", "-iterations", "1"}); err == nil || !strings.Contains(err.Error(), "iteration limit") {
+		t.Errorf("fp -spec demo: %v", err)
 	}
 }

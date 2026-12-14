@@ -34,7 +34,8 @@ milestone.
   schema; bump `loop.SchemaVersion` for an incompatible change.
 - During a loop the report schema replaces the config's `schema`. Merging the two
   would let a user's schema clash with fields `fp` depends on.
-- Config `args` that would replace the schema or resume a session are refused.
+- Config `args` that would replace the schema or the appended prompt, or resume
+  a session, are refused: they follow `fp`'s own flags, so they would win.
 - `internal/loop` reaches Claude only through `loop.Agent`; `claude.Iterate` is
   the implementation.
 
