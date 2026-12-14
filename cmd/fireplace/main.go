@@ -23,6 +23,7 @@ import (
 
 const synopsis = `usage: fp [flags] [message]
        fp -spec name [-iterations n]    loop over a spec until it is Complete (unattended)
+       fp -specs                        list the specs in .local/specs, unfinished first
        fp [flags] init [-claude path]   prepare this folder, add the safety baseline and check claude
        fp [flags] test                  check claude is available
        fp hook                          answer a Claude Code PreToolUse hook (run by claude)
@@ -30,7 +31,8 @@ const synopsis = `usage: fp [flags] [message]
 With no flags or arguments, fp chats with claude interactively. A message
 argument sends it once and exits (unattended). -spec runs up to -iterations
 fresh sessions on .local/specs/<name>/spec.md, stopping when its State is
-Complete, when it needs direction or when claude fails.
+Complete, when it needs direction or when claude fails. -specs shows each spec's
+state, milestone and tasks done.
 
 Config: ~/.config/tools/fireplace/config.json, overridden by
 <repo>/.local/tools/fireplace/config-local.json. Missing config means defaults.
@@ -72,6 +74,7 @@ func run(args []string) error {
 	requested := flags.String("mode", "", "override the communication mode: interactive, reporting or unattended (default: interactive for chat, unattended for a message)")
 	spec := flags.String("spec", "", "loop over the named spec in .local/specs")
 	iterations := flags.Int("iterations", loop.DefaultLimit, "most iterations a -spec run makes")
+	list := flags.Bool("specs", false, "list the specs in .local/specs with their state and tasks done")
 	flags.Usage = func() {
 		_, _ = fmt.Fprintln(flags.Output(), synopsis)
 		flags.PrintDefaults()
@@ -82,13 +85,20 @@ func run(args []string) error {
 	rest := flags.Args()
 	given := map[string]bool{}
 	flags.Visit(func(f *flag.Flag) { given[f.Name] = true })
-	// Flag parsing stops at the first argument, so a -spec after a message would
-	// otherwise be sent to claude as part of it. After "--" it is meant to be.
+	// Flag parsing stops at the first argument, so a -spec or -specs after a
+	// message would otherwise be sent to claude as part of it. After "--" it is
+	// meant to be.
 	parsed := len(args) - len(rest)
 	literal := parsed > 0 && args[parsed-1] == "--"
 	trailingSpec := !literal && len(rest) > 1 && slices.ContainsFunc(rest[1:], isSpecFlag)
 	switch {
-	case trailingSpec || given["spec"] && (len(rest) > 0 || given["mode"]):
+	case trailingSpec:
+		return usageError(flags, "-spec and -specs go before any message, or after -- to be part of it")
+	case *list && (len(rest) > 0 || given["mode"] || given["spec"] || given["iterations"]):
+		return usageError(flags, "-specs takes no message, command or other flag")
+	case *list:
+		return listSpecs(os.Stdout, dir)
+	case given["spec"] && (len(rest) > 0 || given["mode"]):
 		return usageError(flags, "-spec takes no message, command or -mode")
 	case given["iterations"] && !given["spec"]:
 		return usageError(flags, "-iterations applies only with -spec")
@@ -114,7 +124,7 @@ func run(args []string) error {
 
 func isSpecFlag(arg string) bool {
 	name, _, _ := strings.Cut(arg, "=")
-	return name == "-spec" || name == "--spec"
+	return slices.Contains([]string{"-spec", "--spec", "-specs", "--specs"}, name)
 }
 
 func usageError(flags *flag.FlagSet, message string) error {

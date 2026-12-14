@@ -12,6 +12,17 @@ spec is Complete, whatever a report claims.
 Claude's default model: `--model` in the config's `args` is dropped, with a
 notice.
 
+## Listing specs
+
+`fp -specs` lists every folder in `.local/specs/`, whether or not it can be read:
+`In progress`, `Todo`, any other state, unreadable, then `Complete`. Only a state
+of exactly `Complete` counts as finished. It takes no other flag or argument, and
+colour is used only on a terminal.
+
+`loop.Spec.Read` is the one reader of `spec.md`, for the listing, the loop and
+the header. It takes the first line starting `**State:**` and `**Milestone:**`
+(the link text, if it is a link), and the tasks as described under Status.
+
 ## Iteration prompt
 
 `internal/communication/text/loop.md` is `fp`'s form of the canonical prompt in
