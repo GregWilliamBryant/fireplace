@@ -31,6 +31,16 @@ func TestNoProtocolMeansNoFlag(t *testing.T) {
 	}
 }
 
+func TestWithoutModel(t *testing.T) {
+	kept, removed := WithoutModel([]string{"--model", "opus", "--verbose", "--model=haiku", "--fallback-model", "sonnet"})
+	if want := []string{"--verbose", "--fallback-model", "sonnet"}; !removed || !slices.Equal(kept, want) {
+		t.Errorf("kept %q, removed %v", kept, removed)
+	}
+	if kept, removed := WithoutModel([]string{"--verbose"}); removed || len(kept) != 1 {
+		t.Errorf("kept %q, removed %v", kept, removed)
+	}
+}
+
 func TestSchemaIsOnlyPassedWhenConfigured(t *testing.T) {
 	cfg := config.Default("claude")
 	if _, ok := valueAfter(arguments(cfg, ""), "--json-schema"); !ok {
