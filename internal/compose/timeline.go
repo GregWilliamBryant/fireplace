@@ -26,6 +26,58 @@ func (t *Timeline) Submit(text string, at time.Time) {
 	t.instant(activity.Prompt, text, false, at)
 }
 
+// Divide starts the activity of a new session, and returns the ID of the
+// divider that opens it.
+func (t *Timeline) Divide(text string, at time.Time) int {
+	t.Settle(at)
+	t.Session = activity.Session{}
+	t.instant(activity.Boundary, text, false, at)
+	t.Activities[len(t.Activities)-1].Pinned = true
+	return t.nextID
+}
+
+// Note adds a boundary line, such as how a session ended.
+func (t *Timeline) Note(text string, failed bool, at time.Time) {
+	t.Settle(at)
+	t.instant(activity.Boundary, text, failed, at)
+	t.Activities[len(t.Activities)-1].Pinned = true
+}
+
+// Retitle replaces the text of an activity, if it is still held.
+func (t *Timeline) Retitle(id int, text string) {
+	for i := len(t.Activities) - 1; i >= 0; i-- {
+		if t.Activities[i].ID == id {
+			t.Activities[i].Text = text
+			return
+		}
+	}
+}
+
+// Settle closes whatever a session left open: nothing more will arrive for it.
+func (t *Timeline) Settle(at time.Time) {
+	t.closeStream(at)
+	for id, i := range t.pending {
+		delete(t.pending, id)
+		a := &t.Activities[i]
+		for c := range a.Calls {
+			a.Calls[c].Returned = true
+		}
+		a.Finished, a.Updated = at, at
+	}
+}
+
+// Drop forgets the oldest n activities.
+func (t *Timeline) Drop(n int) {
+	t.Activities = append([]activity.Activity(nil), t.Activities[n:]...)
+	for id, i := range t.pending {
+		if i < n {
+			delete(t.pending, id)
+		} else {
+			t.pending[id] = i - n
+		}
+	}
+}
+
 func (t *Timeline) Apply(e event.Event, at time.Time) {
 	switch e := e.(type) {
 	case event.SessionStarted:

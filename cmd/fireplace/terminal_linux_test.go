@@ -266,6 +266,53 @@ func TestKeysAreReadWhileALoopCanStillBeInterrupted(t *testing.T) {
 	}
 }
 
+// workingClaude runs one tool, whose first line of output is seen only once its
+// rollup is opened raw, and then waits to be ended.
+const workingClaude = `#!/bin/sh
+case "$1" in
+--help) echo '--permission-prompts <target>'; exit ;;
+--version) echo '2.2.0 (Claude Code)'; exit ;;
+esac
+read line
+echo '{"type":"control_response","response":{"subtype":"success","request_id":"fp-initialize","response":{}}}'
+read line
+printf '**State:** In progress\n\n## Tasks\n\n- [P] T1 - a\n' > .local/specs/demo/spec.md
+echo '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"make"}}]}}'
+printf '%s\n' '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"buried-line\nsecond\nthird\nfourth"}]}}'
+exec sleep 60
+`
+
+func TestARollupIsOpenedDuringALoopOnATerminal(t *testing.T) {
+	_, _, controller, _, out, ended := startLoop(t, workingClaude)
+	out.await(t, "◆ demo · T1 · iteration 1/50")
+	out.await(t, "fourth")
+	if strings.Contains(out.String(), "buried-line") {
+		t.Fatalf("the whole output was shown before it was asked for: %q", out.String())
+	}
+	press := func(key, want string) {
+		t.Helper()
+		if _, err := controller.WriteString(key); err != nil {
+			t.Fatal(err)
+		}
+		out.await(t, want)
+	}
+	press("\x1b[A", "enter expand")
+	press("\x04", "buried-line")
+
+	if _, err := controller.WriteString("\x03"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-ended:
+		if err == nil {
+			t.Error("an interrupted run exited 0")
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatalf("Ctrl-C did not end the run with a rollup open: %q", out.String())
+	}
+	out.await(t, "interrupted after 1 iteration")
+}
+
 func TestPinnedHeaderOnATerminal(t *testing.T) {
 	_, _, controller, terminal, out, ended := startLoop(t, waitingClaude)
 	var err error
@@ -293,7 +340,7 @@ func TestPinnedHeaderOnATerminal(t *testing.T) {
 	// The output is printed once the display is gone.
 	out.await(t, "interrupted after 1 iteration")
 	_, after, left := strings.Cut(out.String(), "\x1b[?1049l")
-	if err == nil || !left || !strings.Contains(after, "iteration 1 · interrupted") {
+	if err == nil || !left || !strings.Contains(after, "interrupted · T1") {
 		t.Errorf("%v: after the display: %q", err, after)
 	}
 	if strings.Contains(out.String(), "typed") {

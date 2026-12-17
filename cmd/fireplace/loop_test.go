@@ -66,6 +66,7 @@ func TestPipedRunPrintsTheHeaderAtEachBoundary(t *testing.T) {
 	want := []string{
 		`-spec uses Claude's default model: --model in config "args" is not passed`,
 		"◆ demo · no task · iteration 1/1 · spec Ns",
+		"✓ Done · 0 turns · $0.0000 · Ns",
 		"iteration 1 · progress · T1 · worked · Ns",
 		"iteration 1 · spec.md is taken over the report: the report names task T2 but spec.md shows T1",
 		"◆ demo · T1 · iteration 1/1 · attempt 1 · task Ns · spec Ns",

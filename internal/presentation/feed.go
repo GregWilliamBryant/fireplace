@@ -30,6 +30,41 @@ type feed struct {
 	seen     int
 	expanded map[int]bool
 	raw      map[int]bool
+	// drawn holds the lines of finished activities by ID, for a feed long enough
+	// that drawing all of it for every frame is too slow. Nil draws afresh.
+	drawn map[int]drawing
+}
+
+// drawing is an activity's lines, and everything they were drawn from that can
+// still change once it has finished.
+type drawing struct {
+	from  drawingKey
+	lines []string
+}
+
+type drawingKey struct {
+	appearance            appearance
+	width, calls          int
+	text                  string
+	updated, finishedTime time.Time
+}
+
+func (f feed) render(a activity.Activity, ap appearance, width int) []string {
+	if f.drawn == nil || ap.active(a) || ap.flash {
+		return renderActivity(a, ap, width)
+	}
+	key := drawingKey{ap, width, len(a.Calls), a.Text, a.Updated, a.Finished}
+	// Neither shows on an activity that is not running.
+	key.appearance.spinner, key.appearance.now = "", time.Time{}
+	if ap.phase == rolled && ap.spinner == "…" {
+		key.appearance.spinner = "…" // a transcript, drawn apart from the display
+	}
+	if d, ok := f.drawn[a.ID]; ok && d.from == key {
+		return d.lines
+	}
+	lines := renderActivity(a, ap, width)
+	f.drawn[a.ID] = drawing{key, lines}
+	return lines
 }
 
 func newFeed(pacing Pacing, now time.Time) feed {
@@ -91,6 +126,25 @@ func (f feed) move(delta int) feed {
 	return f.follow()
 }
 
+// drop forgets the oldest n activities, leaving the selection on the same one
+// if it is still held.
+func (f feed) drop(n int) feed {
+	if f.cursor != following {
+		_, spans := f.flatten(f.appearanceOf)
+		if n < len(spans) {
+			f.offset = max(f.offset-spans[n].start, 0)
+		}
+		f.cursor, f.seen = max(f.cursor-n, 0), max(f.seen-n, 0)
+	}
+	for _, a := range f.timeline.Activities[:n] {
+		delete(f.expanded, a.ID)
+		delete(f.raw, a.ID)
+		delete(f.drawn, a.ID)
+	}
+	f.timeline.Drop(n)
+	return f.follow()
+}
+
 func (f feed) resume() feed {
 	f.cursor = following
 	return f
@@ -147,7 +201,7 @@ func (f feed) flatten(appearanceOf func(int) appearance) ([]string, []span) {
 	var spans []span
 	previousTall := false
 	for i, a := range f.timeline.Activities {
-		body := renderActivity(a, appearanceOf(i), width)
+		body := f.render(a, appearanceOf(i), width)
 		tall := len(body) > 1 || a.Kind == activity.Prompt
 		if len(lines) > 0 && (tall || previousTall) {
 			lines = append(lines, "")

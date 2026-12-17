@@ -20,7 +20,8 @@ const (
 	Other
 	Notice
 	Result
-	Danger // something fp stopped
+	Danger   // something fp stopped
+	Boundary // where a loop's iteration starts or ended
 )
 
 type Call struct {
