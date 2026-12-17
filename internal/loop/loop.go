@@ -84,9 +84,10 @@ type Engine struct {
 	// called when the session is over, however it ended, for what it used.
 	Measure func(ctx context.Context) func(ctx context.Context) usage.Measurement
 	// Pacer, if set, may hold back the start of each iteration. Paused is told
-	// why and until when, and of a reason for not pacing.
+	// why and until when. Warned is told of a reason for not pacing.
 	Pacer  *Pacer
 	Paused func(message string)
+	Warned func(message string)
 }
 
 // Run iterates until the spec is Complete or something stops it. The error
@@ -115,8 +116,8 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 	var previous *Previous
 	var warned bool
 	warn := func(err error) {
-		if !warned && e.Paused != nil {
-			e.Paused(err.Error())
+		if !warned && e.Warned != nil {
+			e.Warned(err.Error())
 		}
 		warned = true
 	}

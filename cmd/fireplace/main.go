@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"fireplace/internal/claude"
 	"fireplace/internal/communication"
@@ -18,6 +19,7 @@ import (
 	"fireplace/internal/loop"
 	"fireplace/internal/presentation"
 	"fireplace/internal/provision"
+	"fireplace/internal/usage"
 	"fireplace/internal/verify"
 )
 
@@ -215,7 +217,13 @@ func converse(ctx context.Context, dir, message, requested string) error {
 		return err
 	}
 	defer func() { _ = session.Close() }()
-	return presentation.Run(session, presentation.Options{Prompt: message, Interactive: message == "", Mode: string(mode)})
+	opts := presentation.Options{Prompt: message, Interactive: message == "", Mode: string(mode), Context: ctx}
+	if isTerminal(os.Stdout) {
+		opts.Usage = usage.NewReader(func(ctx context.Context) (usage.Reading, error) {
+			return claude.ReadUsage(ctx, cfg.Path)
+		}, time.Now).Read
+	}
+	return presentation.Run(session, opts)
 }
 
 func modeFor(message, requested string) (communication.Mode, error) {

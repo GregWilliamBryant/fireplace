@@ -23,6 +23,7 @@ type (
 		status loop.Status
 	}
 	pausedMsg   string
+	warnedMsg   string
 	tickMsg     struct{}
 	loopDoneMsg struct{}
 )
@@ -34,7 +35,9 @@ type loopModel struct {
 	watch   watchMsg // nil between iterations
 	status  *loop.Status
 	height  int
-	divider int // the running iteration's divider
+	meter   meterState
+	held    string // why the loop is holding back, while it is
+	divider int    // the running iteration's divider
 	// earlier is the transcript of activity no longer held, less the elided lines.
 	earlier []string
 	elided  int
@@ -48,17 +51,39 @@ func newLoopModel(clock func() time.Time) loopModel {
 
 func (m loopModel) resized(width, height int) loopModel {
 	m.width, m.height = width, height
-	m.pane = max(height-2, 1) // the header and the hint
+	m.pane = max(height-len(m.chrome())-1, 1) // the hint is below the pane
 	m.feed = m.follow()
 	return m
 }
 
+// chrome is the lines pinned above the activity: the header, then the plan's
+// usage, then why the loop is holding back while it is.
+func (m loopModel) chrome() []string {
+	width := max(m.width, 1)
+	header := ""
+	if m.status != nil {
+		header = Header(*m.status, width)
+	}
+	lines := []string{header}
+	if m.meter.source != nil {
+		lines = append(lines, mutedStyle.Render(fit(usageText(m.meter.latest, m.now), width)))
+	}
+	if m.held != "" {
+		lines = append(lines, warnStyle.Render(fit(m.held, width)))
+	}
+	return lines
+}
+
 func tick() tea.Cmd { return tea.Tick(time.Second, func(time.Time) tea.Msg { return tickMsg{} }) }
 
-func (m loopModel) Init() tea.Cmd { return tea.Batch(tick(), m.spinner.Tick) }
+func (m loopModel) Init() tea.Cmd { return tea.Batch(tick(), m.spinner.Tick, m.meter.read()) }
 
 func (m loopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.now = m.clock()
+	if meter, cmd, ok := m.meter.update(msg); ok {
+		m.meter = meter
+		return m, cmd
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		return m.resized(msg.Width, msg.Height), nil
@@ -76,10 +101,12 @@ func (m loopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case watchMsg:
 		m.watch = msg
 		s := msg(m.now)
-		m.status = &s
+		m.status, m.held = &s, ""
+		m = m.resized(m.width, m.height)
 		m.divider = m.timeline.Divide(dividerText(s.Iteration, s.Task), m.now)
 		return m.trimmed(), nil
 	case loopEventMsg:
+		m.meter = m.meter.observe(msg.event, m.now)
 		m.timeline.Apply(msg.event, m.now)
 		trimLast(m.timeline)
 		return m.trimmed(), nil
@@ -94,6 +121,11 @@ func (m loopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.trimmed(), nil
 	case pausedMsg:
+		m.held = Plain(string(msg))
+		m = m.resized(m.width, m.height)
+		m.timeline.Note(m.held, false, m.now)
+		return m.trimmed(), nil
+	case warnedMsg:
 		m.timeline.Note(Plain(string(msg)), false, m.now)
 		return m.trimmed(), nil
 	case tickMsg:
@@ -146,11 +178,7 @@ func (m loopModel) trimmed() loopModel {
 }
 
 func (m loopModel) View() string {
-	header := ""
-	if m.status != nil {
-		header = Header(*m.status, max(m.width, 1))
-	}
-	rows := append([]string{header}, m.view("↑ select · ctrl+c interrupt")...)
+	rows := append(m.chrome(), m.view("↑ select · ctrl+c interrupt")...)
 	return strings.Join(rows[:min(len(rows), max(m.height, 1))], "\n")
 }
 
@@ -172,6 +200,7 @@ func (m loopModel) printTranscript(out io.Writer) {
 type plainDisplay struct {
 	out      io.Writer
 	timeline *compose.Timeline
+	meter    meterState
 }
 
 func newPlainDisplay(out io.Writer) *plainDisplay {
@@ -180,9 +209,19 @@ func newPlainDisplay(out io.Writer) *plainDisplay {
 
 func (d *plainDisplay) Running(watch func(time.Time) loop.Status) {
 	d.print(Header(watch(time.Now()), 0))
+	d.printUsage()
+}
+
+func (d *plainDisplay) printUsage() {
+	if d.meter.source == nil {
+		return
+	}
+	d.meter = d.meter.read1()
+	d.print(usageText(d.meter.latest, time.Now()))
 }
 
 func (d *plainDisplay) Observe(e event.Event) {
+	d.meter = d.meter.observe(e, time.Now())
 	d.timeline.Apply(bounded(e), time.Now())
 	trimLast(d.timeline)
 	acts := d.timeline.Activities
@@ -214,9 +253,15 @@ func (d *plainDisplay) Ended(r loop.Record, s loop.Status) {
 		d.print(Disagreement(r))
 	}
 	d.print(Header(s, 0))
+	d.printUsage()
 }
 
-func (d *plainDisplay) Paused(message string) { d.print(Plain(message)) }
+func (d *plainDisplay) Paused(message string) {
+	d.print(Plain(message))
+	d.printUsage()
+}
+
+func (d *plainDisplay) Warned(message string) { d.print(Plain(message)) }
 
 func (d *plainDisplay) print(line string) { _, _ = fmt.Fprintln(d.out, line) }
 

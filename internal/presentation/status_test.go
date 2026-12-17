@@ -2,6 +2,7 @@ package presentation
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -59,7 +60,7 @@ func toolCall(id, name, input, output string) []event.Event {
 
 func TestOutputThatIsNotATerminalGetsPlainLines(t *testing.T) {
 	var out bytes.Buffer
-	err := ShowLoop(&out, nil, false, func(d LoopDisplay) {
+	err := ShowLoop(context.Background(), &out, nil, false, nil, func(d LoopDisplay) {
 		d.Running(func(time.Time) loop.Status { return sample })
 		for _, e := range toolCall("a", "Bash", `{"command":"make test"}`, "ok") {
 			d.Observe(e)
@@ -282,7 +283,7 @@ func TestPinnedDisplayLeavesATranscriptWhenTheLoopEnds(t *testing.T) {
 	var out bytes.Buffer
 	finished := make(chan error, 1)
 	go func() {
-		finished <- ShowLoop(&out, nil, true, func(d LoopDisplay) {
+		finished <- ShowLoop(context.Background(), &out, nil, true, nil, func(d LoopDisplay) {
 			d.Running(func(time.Time) loop.Status { return sample })
 			d.Observe(event.Denied{Tool: "Bash", Target: "kept target", Reason: "kept reason"})
 			d.Ended(recorded, sample)

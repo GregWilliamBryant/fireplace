@@ -71,6 +71,7 @@ func newPacedRun(t *testing.T) *pacedRun {
 	r := &pacedRun{t: t, now: windowReset.Add(-4 * time.Hour), used: 50}
 	r.engine = Engine{Spec: spec, Limit: 50,
 		Paused: func(m string) { r.messages = append(r.messages, m) },
+		Warned: func(m string) { r.messages = append(r.messages, m) },
 		Pacer: &Pacer{
 			Read: func(context.Context) (usage.Reading, error) { return reading(r.used), r.readErr },
 			Now:  func() time.Time { return r.now },

@@ -59,21 +59,25 @@ func TestPipedRunPrintsTheHeaderAtEachBoundary(t *testing.T) {
 	}
 
 	times := regexp.MustCompile(`\d+\.\ds`)
+	resets := regexp.MustCompile(`resets \w+ \d\d:\d\d`) // in the local time zone
 	piped := func() []string {
 		var out bytes.Buffer
 		err := runSpec(context.Background(), &out, root, "demo", 1)
 		if err == nil || !strings.Contains(err.Error(), "iteration limit") {
 			t.Fatalf("%v\n%s", err, out.String())
 		}
-		return strings.Split(strings.TrimSpace(times.ReplaceAllString(out.String(), "Ns")), "\n")
+		text := resets.ReplaceAllString(times.ReplaceAllString(out.String(), "Ns"), "resets then")
+		return strings.Split(strings.TrimSpace(text), "\n")
 	}
 	want := []string{
 		`-spec uses Claude's default model: --model in config "args" is not passed`,
 		"◆ demo · no task · iteration 1/1 · spec Ns",
+		"5h 12% resets then · week usage unknown",
 		"✓ Done · 0 turns · $0.0000 · Ns",
 		"iteration 1 · progress · T1 · worked · Ns",
 		"iteration 1 · spec.md is taken over the report: the report names task T2 but spec.md shows T1",
 		"◆ demo · T1 · iteration 1/1 · attempt 1 · task Ns · spec Ns",
+		"5h 12% resets then · week usage unknown",
 	}
 	if got := piped(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("first run:\n%s", strings.Join(got, "\n"))

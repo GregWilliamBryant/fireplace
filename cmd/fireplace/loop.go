@@ -75,7 +75,7 @@ func runSpec(ctx context.Context, out io.Writer, dir, name string, limit int) er
 	}
 	var result loop.Result
 	var runErr error
-	err = presentation.ShowLoop(out, os.Stdin, isTerminal(out), func(shown presentation.LoopDisplay) {
+	err = presentation.ShowLoop(ctx, out, os.Stdin, isTerminal(out), reader.Read, func(shown presentation.LoopDisplay) {
 		display = shown
 		engine := loop.Engine{
 			Spec:  spec,
@@ -88,6 +88,7 @@ func runSpec(ctx context.Context, out io.Writer, dir, name string, limit int) er
 			Measure: meter.Begin,
 			Pacer:   &loop.Pacer{Read: reader.Read, Now: time.Now, Wait: loop.WaitUntil},
 			Paused:  display.Paused,
+			Warned:  display.Warned,
 		}
 		result, runErr = engine.Run(ctx)
 	})
