@@ -2,4 +2,4 @@ package presentation
 
 import "golang.org/x/sys/unix"
 
-const getModes, setModes = unix.TCGETS, unix.TCSETS
+const getModes, setModes, flushModes = unix.TCGETS, unix.TCSETS, unix.TCSETSF

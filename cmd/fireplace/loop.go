@@ -70,7 +70,7 @@ func runSpec(ctx context.Context, out io.Writer, dir, name string, limit int) er
 	}
 	var result loop.Result
 	var runErr error
-	err = presentation.ShowLoop(out, isTerminal(out), func(shown presentation.LoopDisplay) {
+	err = presentation.ShowLoop(out, os.Stdin, isTerminal(out), func(shown presentation.LoopDisplay) {
 		display = shown
 		engine := loop.Engine{
 			Spec:  spec,

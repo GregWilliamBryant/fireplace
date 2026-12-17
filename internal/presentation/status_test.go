@@ -46,7 +46,7 @@ func TestHeaderTruncatesToOneLine(t *testing.T) {
 
 func TestOutputThatIsNotATerminalGetsALineAtEachBoundary(t *testing.T) {
 	var out bytes.Buffer
-	err := ShowLoop(&out, false, func(d LoopDisplay) {
+	err := ShowLoop(&out, nil, false, func(d LoopDisplay) {
 		d.Running(func(time.Time) loop.Status { return sample })
 		d.Print("iteration 3 · progress")
 		d.Ended(sample)
@@ -91,7 +91,7 @@ func TestPinnedDisplayPrintsEveryLineWhenTheLoopEnds(t *testing.T) {
 	var out bytes.Buffer
 	finished := make(chan error, 1)
 	go func() {
-		finished <- ShowLoop(&out, true, func(d LoopDisplay) {
+		finished <- ShowLoop(&out, nil, true, func(d LoopDisplay) {
 			d.Running(func(time.Time) loop.Status { return sample })
 			d.Print("kept line")
 			d.Ended(sample)

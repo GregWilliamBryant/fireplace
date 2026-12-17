@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -52,21 +53,21 @@ type LoopDisplay interface {
 // header stays on the top line above the latest output, and all the output is
 // printed when run returns. Otherwise the header is printed as a line at each
 // iteration boundary.
-func ShowLoop(out io.Writer, pinned bool, run func(LoopDisplay)) error {
+func ShowLoop(out io.Writer, in *os.File, pinned bool, run func(LoopDisplay)) error {
 	if !pinned {
 		run(plainDisplay{out})
 		return nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	// No input is read and no signal handled, so that Ctrl-C interrupts fp and
-	// claude as it does without the display.
+	keys, restore := takeInput(in, out)
+	defer restore()
+	// No signal is handled and the terminal is not made raw, so that Ctrl-C
+	// interrupts fp and claude as it does without the display.
 	program := tea.NewProgram(loopModel{width: 80, height: 24, clock: time.Now},
-		tea.WithContext(ctx), tea.WithOutput(out), tea.WithInput(nil),
+		tea.WithContext(ctx), tea.WithOutput(out), tea.WithInput(keys),
 		tea.WithoutSignalHandler(), tea.WithAltScreen())
 	display := &pinnedDisplay{program: program}
-	restore := silenceEcho(out)
-	defer restore()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

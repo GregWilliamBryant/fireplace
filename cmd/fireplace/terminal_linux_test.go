@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -112,7 +113,10 @@ func echoes(t *testing.T, terminal *os.File) bool {
 	return modes.Lflag&unix.ECHO != 0
 }
 
-func TestPinnedHeaderOnATerminal(t *testing.T) {
+// startLoop runs fp -spec demo on a new terminal, with script as claude. ended
+// receives how fp exited.
+func startLoop(t *testing.T, script string) (fp *exec.Cmd, root string, controller, terminal *os.File, out *screen, ended chan error) {
+	t.Helper()
 	home, root := t.TempDir(), t.TempDir()
 	claudePath := filepath.Join(home, "claude")
 	cfg, err := json.Marshal(map[string]string{"path": claudePath})
@@ -120,7 +124,7 @@ func TestPinnedHeaderOnATerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, content := range map[string]string{
-		claudePath: waitingClaude,
+		claudePath: script,
 		filepath.Join(root, ".local", "tools", "fireplace", "config-local.json"): string(cfg),
 		filepath.Join(root, ".local", "specs", "demo", "spec.md"):                "**State:** In progress\n",
 	} {
@@ -132,9 +136,9 @@ func TestPinnedHeaderOnATerminal(t *testing.T) {
 		}
 	}
 
-	controller, terminal := openTerminal(t)
+	controller, terminal = openTerminal(t)
 	resize(t, controller, 10, 100)
-	out := &screen{}
+	out = &screen{}
 	go func() {
 		buffer := make([]byte, 4096)
 		for {
@@ -148,7 +152,7 @@ func TestPinnedHeaderOnATerminal(t *testing.T) {
 		}
 	}()
 
-	fp := exec.Command(os.Args[0], "-spec", "demo")
+	fp = exec.Command(os.Args[0], "-spec", "demo")
 	fp.Dir = root
 	fp.Env = append(os.Environ(), runAsFP+"=1", "TERM=xterm", "HOME="+home, "XDG_CONFIG_HOME="+home, "CLAUDE_CONFIG_DIR="+home)
 	fp.Stdin, fp.Stdout, fp.Stderr = terminal, terminal, terminal
@@ -156,9 +160,115 @@ func TestPinnedHeaderOnATerminal(t *testing.T) {
 	if err := fp.Start(); err != nil {
 		t.Fatal(err)
 	}
-	ended := make(chan error, 1)
+	ended = make(chan error, 1)
 	go func() { ended <- fp.Wait() }()
 	t.Cleanup(func() { _ = fp.Process.Kill() })
+	return fp, root, controller, terminal, out, ended
+}
+
+// recordingClaude takes up a task, then keeps everything else it is sent until
+// it is ended.
+const recordingClaude = `#!/bin/sh
+case "$1" in
+--help) echo '--permission-prompts <target>'; exit ;;
+--version) echo '2.2.0 (Claude Code)'; exit ;;
+esac
+read line
+echo '{"type":"control_response","response":{"subtype":"success","request_id":"fp-initialize","response":{}}}'
+read line
+echo $$ > .local/pid
+printf '**State:** In progress\n\n## Tasks\n\n- [P] T1 - a\n' > .local/specs/demo/spec.md
+exec cat > .local/received
+`
+
+func TestKeysAreReadWhileALoopCanStillBeInterrupted(t *testing.T) {
+	for name, interrupt := range map[string]func(*testing.T, *exec.Cmd, *os.File){
+		"ctrl+c": func(t *testing.T, _ *exec.Cmd, controller *os.File) {
+			if _, err := controller.WriteString("\x03"); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"SIGTERM": func(t *testing.T, fp *exec.Cmd, _ *os.File) {
+			if err := fp.Process.Signal(syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fp, root, controller, terminal, out, ended := startLoop(t, recordingClaude)
+			before, err := unix.IoctlGetTermios(int(terminal.Fd()), unix.TCGETS)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out.await(t, "◆ demo · T1 · iteration 1/50")
+
+			modes, err := unix.IoctlGetTermios(int(terminal.Fd()), unix.TCGETS)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if modes.Lflag&(unix.ICANON|unix.ECHO) != 0 || modes.Lflag&unix.ISIG == 0 {
+				t.Errorf("want keys unbuffered and unechoed, with signals: lflag %#x", modes.Lflag)
+			}
+
+			// Without a newline, these can leave the queue only by fp reading them
+			// a key at a time.
+			if _, err := controller.WriteString("\x1b[A\x1b[B\x04q"); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(200 * time.Millisecond)
+			for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+				waiting, err := unix.IoctlGetInt(int(terminal.Fd()), unix.TIOCINQ)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if waiting == 0 {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("%d typed bytes were not read", waiting)
+				}
+			}
+
+			interrupt(t, fp, controller)
+			select {
+			case err = <-ended:
+			case <-time.After(30 * time.Second):
+				t.Fatalf("the run did not end: %q", out.String())
+			}
+			out.await(t, "interrupted after 1 iteration")
+			if err == nil {
+				t.Error("an interrupted run exited 0")
+			}
+
+			recorded, err := os.ReadFile(filepath.Join(root, ".local", "pid"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			pid, err := strconv.Atoi(strings.TrimSpace(string(recorded)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
+				t.Errorf("claude (%d) outlived fp: %v", pid, err)
+			}
+			received, err := os.ReadFile(filepath.Join(root, ".local", "received"))
+			if err != nil || len(received) != 0 {
+				t.Errorf("claude was sent %q (%v)", received, err)
+			}
+			after, err := unix.IoctlGetTermios(int(terminal.Fd()), unix.TCGETS)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if *after != *before {
+				t.Errorf("terminal left as %+v, was %+v", *after, *before)
+			}
+		})
+	}
+}
+
+func TestPinnedHeaderOnATerminal(t *testing.T) {
+	_, _, controller, terminal, out, ended := startLoop(t, waitingClaude)
+	var err error
 
 	out.await(t, "◆ demo · T1 · iteration 1/50 · attempt 1 · task ")
 

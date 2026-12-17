@@ -93,8 +93,10 @@ Attempts and times are totalled from `loop.jsonl`, so there is no second store.
 Moving or deleting the log resets them.
 
 On a terminal the header is pinned above the latest output, which is all printed
-when the run ends. The display reads no input and handles no signals, so Ctrl-C
-behaves as it does without it. It turns terminal echo off while it is up: a
+when the run ends. The display handles no signals and never puts the terminal in
+raw mode, which would stop Ctrl-C interrupting `fp` and Claude: it reads keys in
+non-canonical mode with `ISIG` on, through a reader that is not a file, since
+bubbletea raws any terminal file it is given. Echo is off while it is up: a
 typed Enter would otherwise scroll the header away. Otherwise the header is
 printed as a line at the start and end of each iteration. Terminal behaviour is
 tested on a pseudo-terminal, on Linux only

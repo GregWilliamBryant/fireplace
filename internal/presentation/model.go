@@ -1,44 +1,29 @@
 package presentation
 
 import (
-	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
 
-	"fireplace/internal/compose"
 	"fireplace/internal/event"
 )
-
-const following = -1
 
 type eventMsg struct{ event event.Event }
 type streamClosedMsg struct{}
 type sendFailedMsg struct{ err error }
 
 type model struct {
+	feed
 	conv        Conversation
 	interactive bool
 	prompt      string
 	mode        string
-	timeline    *compose.Timeline
 	input       textinput.Model
-	spinner     spinner.Model
-	pacing      Pacing
 	clock       func() time.Time
-	now         time.Time
-	width       int
 	height      int
 	busy        bool
-	cursor      int
-	offset      int
-	seen        int
-	expanded    map[int]bool
-	raw         map[int]bool
 }
 
 func newModel(conv Conversation, opts Options, clock func() time.Time) model {
@@ -46,22 +31,16 @@ func newModel(conv Conversation, opts Options, clock func() time.Time) model {
 	input.Prompt = promptStyle.Render("❯ ")
 	input.Focus()
 	m := model{
+		feed:        newFeed(opts.Pacing, clock()),
 		conv:        conv,
 		interactive: opts.Interactive,
 		prompt:      opts.Prompt,
 		mode:        opts.Mode,
-		timeline:    compose.New(),
 		input:       input,
-		spinner:     spinner.New(spinner.WithSpinner(spinner.MiniDot)),
-		pacing:      opts.Pacing.withDefaults(),
 		clock:       clock,
-		now:         clock(),
-		width:       80,
 		height:      24,
-		cursor:      following,
-		expanded:    map[int]bool{},
-		raw:         map[int]bool{},
 	}
+	m = m.layout()
 	if opts.Prompt != "" {
 		m.timeline.Submit(opts.Prompt, m.now)
 		m.busy = true
@@ -82,7 +61,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		return m.follow(), nil
+		m = m.layout()
+		m.feed = m.follow()
+		return m, nil
 	case tea.KeyMsg:
 		return m.onKey(msg)
 	case spinner.TickMsg:
@@ -138,22 +119,6 @@ func (m model) submit(text string) (model, tea.Cmd) {
 	m.timeline.Submit(text, m.now)
 	m.busy = true
 	m.input.Reset()
-	return m.resume(), m.send(text)
-}
-
-func (m model) transcript() string {
-	lines, _ := m.flatten(func(i int) appearance {
-		a := m.timeline.Activities[i]
-		ap := appearance{phase: rolled, spinner: "…", now: m.now}
-		if a.Pinned {
-			ap.phase = settled
-		}
-		return ap
-	})
-	if lipgloss.ColorProfile() == termenv.Ascii {
-		for i := range lines {
-			lines[i] = strings.TrimRight(lines[i], " ")
-		}
-	}
-	return strings.Join(lines, "\n")
+	m.feed = m.resume()
+	return m, m.send(text)
 }
