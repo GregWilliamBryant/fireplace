@@ -86,6 +86,8 @@ func runSpec(ctx context.Context, out io.Writer, dir, name string, limit int) er
 			Started: display.Running,
 			Ended:   display.Ended,
 			Measure: meter.Begin,
+			Pacer:   &loop.Pacer{Read: reader.Read, Now: time.Now, Wait: loop.WaitUntil},
+			Paused:  display.Paused,
 		}
 		result, runErr = engine.Run(ctx)
 	})

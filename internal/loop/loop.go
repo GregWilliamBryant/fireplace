@@ -80,6 +80,10 @@ type Engine struct {
 	// Measure, if set, is called as each session starts. What it returns is
 	// called when the session is over, however it ended, for what it used.
 	Measure func(ctx context.Context) func(ctx context.Context) usage.Measurement
+	// Pacer, if set, may hold back the start of each iteration. Paused is told
+	// why and until when, and of a reason for not pacing.
+	Pacer  *Pacer
+	Paused func(message string)
 }
 
 // Run iterates until the spec is Complete or something stops it. The error
@@ -106,7 +110,23 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 	}
 	var last string // the task the last iteration worked on
 	var previous *Previous
+	var warned bool
+	warn := func(err error) {
+		if !warned && e.Paused != nil {
+			e.Paused(err.Error())
+		}
+		warned = true
+	}
+	var anchor time.Time // when the last iteration ended
 	for {
+		// Pacing is between iterations: a run's first is never held back.
+		if result.Iterations > 0 && result.State != completeState && ctx.Err() == nil && result.Iterations < e.Limit {
+			// An interruption is seen below.
+			if err := e.hold(ctx, result.Iterations+1, result.Iterations, anchor, warn); err != nil {
+				result.Ending = EndInterrupted
+				return result, nil
+			}
+		}
 		switch {
 		case result.State == completeState:
 			result.Ending = EndComplete
@@ -142,6 +162,9 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 			return result, fmt.Errorf("record iteration %d: %w", result.Iterations, err)
 		}
 		past.add(record)
+		if e.Pacer != nil {
+			anchor = e.Pacer.Now()
+		}
 		if e.Ended != nil {
 			// Show a task still underway, or else the one just worked on.
 			shown := after.active(record.Worked)

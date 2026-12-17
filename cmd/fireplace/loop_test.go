@@ -20,7 +20,7 @@ case "$1" in
 --version) echo '2.2.0 (Claude Code)'; exit ;;
 esac
 case "$*" in *--no-session-persistence*)
-	echo '{"type":"control_response","response":{"subtype":"success","response":{"rate_limits":{"five_hour":{"utilization":12}}}}}'
+	echo '{"type":"control_response","response":{"subtype":"success","response":{"rate_limits":{"five_hour":{"utilization":12,"resets_at":"2999-01-01T00:00:00Z"}}}}}'
 	exit ;;
 esac
 printf '%s\0' "$@" > .local/args
@@ -82,7 +82,7 @@ func TestPipedRunPrintsTheHeaderAtEachBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(logged), `"five_hour":{"before":{"used":12},"after":{}}`) {
+	if !strings.Contains(string(logged), `"five_hour":{"before":{"used":12,"resets_at":"2999-01-01T00:00:00Z"},"after":{}}`) {
 		t.Errorf("usage was not recorded:\n%s", logged)
 	}
 	sent, err := os.ReadFile(filepath.Join(root, ".local", "args"))

@@ -49,6 +49,8 @@ type LoopDisplay interface {
 	Observe(event.Event)
 	// Ended is given how an iteration ended and where the loop stands after it.
 	Ended(loop.Record, loop.Status)
+	// Paused is given why the loop is holding back, or why it cannot pace.
+	Paused(message string)
 }
 
 // ShowLoop calls run with a display writing to out. Pinned, for a terminal, the
@@ -89,3 +91,4 @@ type pinnedDisplay struct{ program *tea.Program }
 func (d pinnedDisplay) Running(watch func(time.Time) loop.Status) { d.program.Send(watchMsg(watch)) }
 func (d pinnedDisplay) Observe(e event.Event)                     { d.program.Send(loopEventMsg{bounded(e)}) }
 func (d pinnedDisplay) Ended(r loop.Record, s loop.Status)        { d.program.Send(endedMsg{r, s}) }
+func (d pinnedDisplay) Paused(message string)                     { d.program.Send(pausedMsg(message)) }

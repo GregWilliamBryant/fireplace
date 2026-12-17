@@ -126,6 +126,14 @@ func TestPinnedHeaderStaysAboveTheActivity(t *testing.T) {
 	}
 }
 
+func TestPinnedPauseSaysWhyAndUntilWhen(t *testing.T) {
+	s := newSteppedLoop(t, 120, 24)
+	rows := s.step(pausedMsg("pacing until 10:14: 5-hour window 50% used\x1b[2J"))
+	if shown := strings.Join(rows, "\n"); !strings.Contains(shown, "pacing until 10:14: 5-hour window 50% used") || strings.Contains(shown, "\x1b[2J") {
+		t.Errorf("%q", rows)
+	}
+}
+
 func TestLoopActivityIsDrawnAsChatDrawsIt(t *testing.T) {
 	s := newSteppedLoop(t, 80, 24)
 	chat := newModel(nil, Options{}, s.model.clock)

@@ -22,6 +22,7 @@ type (
 		record loop.Record
 		status loop.Status
 	}
+	pausedMsg   string
 	tickMsg     struct{}
 	loopDoneMsg struct{}
 )
@@ -91,6 +92,9 @@ func (m loopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.record.Disagreement != "" {
 			m.timeline.Note(disagreementText(msg.record), false, m.now)
 		}
+		return m.trimmed(), nil
+	case pausedMsg:
+		m.timeline.Note(Plain(string(msg)), false, m.now)
 		return m.trimmed(), nil
 	case tickMsg:
 		if m.watch != nil {
@@ -211,6 +215,8 @@ func (d *plainDisplay) Ended(r loop.Record, s loop.Status) {
 	}
 	d.print(Header(s, 0))
 }
+
+func (d *plainDisplay) Paused(message string) { d.print(Plain(message)) }
 
 func (d *plainDisplay) print(line string) { _, _ = fmt.Fprintln(d.out, line) }
 
