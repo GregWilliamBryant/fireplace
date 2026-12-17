@@ -32,6 +32,8 @@ func (d *decoder) decode(line []byte) []event.Event {
 		return d.toolCalls(w.Message)
 	case "user":
 		return d.toolReturns(w.Message)
+	case "rate_limit_event":
+		return rateLimit(w.RateLimitInfo)
 	case "result":
 		return completed(w)
 	}
@@ -129,15 +131,16 @@ func hookRefusal(content string) (string, bool) {
 
 func completed(w wire) []event.Event {
 	return []event.Event{event.Completed{
-		Result:     w.Result,
-		Structured: w.StructuredOutput,
-		IsError:    w.IsError,
-		Cost:       w.TotalCostUSD,
-		Turns:      w.NumTurns,
-		Duration:   time.Duration(w.DurationMS) * time.Millisecond,
-		Tokens:     tokens(w.Usage),
-		Window:     contextWindow(w),
-		Denied:     denied(w),
+		Result:       w.Result,
+		Structured:   w.StructuredOutput,
+		IsError:      w.IsError,
+		LimitReached: w.IsError && string(w.APIError) == `"usage_limit_reached"`,
+		Cost:         w.TotalCostUSD,
+		Turns:        w.NumTurns,
+		Duration:     time.Duration(w.DurationMS) * time.Millisecond,
+		Tokens:       tokens(w.Usage),
+		Window:       contextWindow(w),
+		Denied:       denied(w),
 	}}
 }
 

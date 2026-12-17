@@ -113,6 +113,26 @@ the header as a line at the start and end of each iteration. Terminal behaviour 
 tested on a pseudo-terminal, on Linux only
 (`cmd/fireplace/terminal_linux_test.go`).
 
+## Usage limits
+
+`internal/usage` holds the types. They come from two places, neither a documented
+interface of Claude Code, so each field is read on its own and anything missing
+or malformed is unknown, never zero:
+
+- `claude.ReadUsage` sends a `get_usage` control request, which calls no model.
+  Utilization is a percentage. Read through one shared `usage.Reader`, which
+  keeps requests a minute apart. A signed-out Claude answers successfully with no
+  limits.
+- A session's `rate_limit_event` is decoded as `event.RateLimit`. Its utilization
+  is a fraction, scaled to a percentage when decoded. A request served by paid
+  extra usage reports `status: allowed` and `isUsingOverage: false`; only
+  `overageInUse` gives it away.
+
+A session refused by a usage limit exits non-zero with a result of subtype
+`success`. It is recognised by `api_error: usage_limit_reached`
+(`event.Completed.LimitReached`), not by its status, 429, or its text. Recorded
+output, and how to recapture it, is in `internal/claude/testdata/usage/`.
+
 ## Files
 
 Both are under `.local/tools/fireplace/`, which an unattended agent may not write.
