@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"fireplace/internal/usage"
 )
 
 // DefaultLimit is the most iterations a run makes unless told otherwise.
@@ -75,6 +77,9 @@ type Engine struct {
 	// the means to ask how the iteration stands at a given time.
 	Started func(watch func(now time.Time) Status)
 	Ended   func(Record, Status)
+	// Measure, if set, is called as each session starts. What it returns is
+	// called when the session is over, however it ended, for what it used.
+	Measure func(ctx context.Context) func(ctx context.Context) usage.Measurement
 }
 
 // Run iterates until the spec is Complete or something stops it. The error
@@ -131,6 +136,7 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 		record.State = state
 		if readErr == nil {
 			record.Worked, record.Disagreement = attribute(doc, after, report)
+			record.Phase = phaseOf(doc, record.Worked)
 		}
 		if err := appendRecord(e.Spec.Root, record); err != nil {
 			return result, fmt.Errorf("record iteration %d: %w", result.Iterations, err)
@@ -170,9 +176,18 @@ func (e Engine) iterate(ctx context.Context, request Request, watch func(time.Ti
 	if e.Started != nil {
 		e.Started(watch)
 	}
+	measured := func(context.Context) usage.Measurement { return usage.Measurement{} }
+	if e.Measure != nil {
+		measured = e.Measure(ctx)
+	}
 	record = Record{Spec: e.Spec.Name, Iteration: request.Iteration, Started: time.Now().UTC()}
 	raw, runErr := e.Agent.Run(ctx, string(turn))
 	record.Ended = time.Now().UTC()
+	// Taken after Ended, so that reading usage is not counted as working time.
+	measurement := measured(ctx)
+	if e.Measure != nil {
+		record.Usage = &measurement
+	}
 
 	if runErr != nil {
 		if ctx.Err() != nil {

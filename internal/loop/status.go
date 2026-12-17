@@ -1,13 +1,8 @@
 package loop
 
 import (
-	"bytes"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
-	"os"
 	"strings"
 	"time"
 )
@@ -55,19 +50,13 @@ func (h *history) add(r Record) {
 // one cut short by a crash, is left out.
 func readHistory(s Spec) (history, error) {
 	var h history
-	data, err := os.ReadFile(LogPath(s.Root))
-	if errors.Is(err, fs.ErrNotExist) {
-		return h, nil
-	} else if err != nil {
-		return h, err
-	}
-	for _, line := range bytes.Split(data, []byte("\n")) {
-		var r Record
-		if json.Unmarshal(line, &r) == nil && r.Spec == s.Name {
+	records, err := ReadRecords(s.Root)
+	for _, r := range records {
+		if r.Spec == s.Name {
 			h.add(r)
 		}
 	}
-	return h, nil
+	return h, err
 }
 
 // status is the recorded totals, with those of the task shown.

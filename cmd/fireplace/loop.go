@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"github.com/charmbracelet/x/term"
 
@@ -16,6 +17,7 @@ import (
 	"fireplace/internal/event"
 	"fireplace/internal/loop"
 	"fireplace/internal/presentation"
+	"fireplace/internal/usage"
 )
 
 // isTerminal reports whether out can hold a pinned header.
@@ -61,8 +63,16 @@ func runSpec(ctx context.Context, out io.Writer, dir, name string, limit int) er
 	}
 	appended := communication.Protocol(communication.Unattended, true) + "\n\n" + communication.Loop(spec.Path())
 
+	reader := usage.NewReader(func(ctx context.Context) (usage.Reading, error) {
+		return claude.ReadUsage(ctx, cfg.Path)
+	}, time.Now)
+	meter := claude.NewMeter(reader.Read, time.Now)
+
 	var display presentation.LoopDisplay
-	observe := func(e event.Event) { display.Observe(e) }
+	observe := func(e event.Event) {
+		meter.Observe(e)
+		display.Observe(e)
+	}
 	var result loop.Result
 	var runErr error
 	err = presentation.ShowLoop(out, os.Stdin, isTerminal(out), func(shown presentation.LoopDisplay) {
@@ -75,6 +85,7 @@ func runSpec(ctx context.Context, out io.Writer, dir, name string, limit int) er
 			}),
 			Started: display.Running,
 			Ended:   display.Ended,
+			Measure: meter.Begin,
 		}
 		result, runErr = engine.Run(ctx)
 	})

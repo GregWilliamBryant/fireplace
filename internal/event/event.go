@@ -58,12 +58,15 @@ type Completed struct {
 	IsError    bool
 	// LimitReached is set when the session ended because a usage limit refused it.
 	LimitReached bool
-	Cost         float64
-	Turns        int
-	Duration     time.Duration
-	Tokens       Tokens
-	Window       int
-	Denied       []string
+	// Spend is what the session reported using. Unlike Cost and Tokens, it tells
+	// a value that was not reported from zero.
+	Spend    usage.Spend
+	Cost     float64
+	Turns    int
+	Duration time.Duration
+	Tokens   Tokens
+	Window   int
+	Denied   []string
 }
 
 // RateLimit is what Claude said about the plan's usage limits after a request.

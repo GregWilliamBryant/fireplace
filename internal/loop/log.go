@@ -1,10 +1,15 @@
 package loop
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
+
+	"fireplace/internal/usage"
 )
 
 // Record is one iteration, written to the log as a line of JSON.
@@ -24,6 +29,47 @@ type Record struct {
 	// Task is what the report named.
 	Worked       string `json:"worked,omitempty"`
 	Disagreement string `json:"disagreement,omitempty"`
+	// Phase is the phase Worked was in when the iteration started.
+	Phase Phase `json:"phase,omitempty"`
+	// Usage is absent from records written before usage was measured.
+	Usage *usage.Measurement `json:"usage,omitempty"`
+}
+
+// Phase is the stage of a task's delivery an iteration spent on it.
+type Phase string
+
+const (
+	Implementation Phase = "implementation"
+	Delivery       Phase = "delivery"
+)
+
+func phaseOf(before Document, task string) Phase {
+	switch {
+	case task == "":
+		return ""
+	case before.marker(task) == markerCodeComplete:
+		return Delivery
+	}
+	return Implementation
+}
+
+// ReadRecords is every iteration recorded in the repository, oldest first. A
+// line that cannot be decoded, such as one cut short by a crash, is left out.
+func ReadRecords(root string) ([]Record, error) {
+	data, err := os.ReadFile(LogPath(root))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	var records []Record
+	for _, line := range bytes.Split(data, []byte("\n")) {
+		var r Record
+		if json.Unmarshal(line, &r) == nil && r.Spec != "" {
+			records = append(records, r)
+		}
+	}
+	return records, nil
 }
 
 // The policy stops an agent writing here, so it cannot rewrite the log or

@@ -35,7 +35,7 @@ func (d *decoder) decode(line []byte) []event.Event {
 	case "rate_limit_event":
 		return rateLimit(w.RateLimitInfo)
 	case "result":
-		return completed(w)
+		return completed(w, line)
 	}
 	return nil
 }
@@ -129,8 +129,9 @@ func hookRefusal(content string) (string, bool) {
 	return first[at:], true
 }
 
-func completed(w wire) []event.Event {
+func completed(w wire, line []byte) []event.Event {
 	return []event.Event{event.Completed{
+		Spend:        spend(line),
 		Result:       w.Result,
 		Structured:   w.StructuredOutput,
 		IsError:      w.IsError,

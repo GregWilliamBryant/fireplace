@@ -133,6 +133,13 @@ A session refused by a usage limit exits non-zero with a result of subtype
 (`event.Completed.LimitReached`), not by its status, 429, or its text. Recorded
 output, and how to recapture it, is in `internal/claude/testdata/usage/`.
 
+Each iteration's record carries the `phase` of the task it worked on and, under
+`usage`, what `claude.Meter` measured (`usage.Measurement`). A field that was not
+reported is absent (`models` is null), never zero, and records written before
+usage was measured have neither key. Tokens and cost are the session's own, but
+utilization is the account's, so other sessions are included in its change.
+`loop.Derive` totals records by task and by spec, and defines a retry.
+
 ## Files
 
 Both are under `.local/tools/fireplace/`, which an unattended agent may not write.

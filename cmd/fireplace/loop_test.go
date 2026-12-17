@@ -19,6 +19,10 @@ case "$1" in
 --help) echo '--permission-prompts <target>'; exit ;;
 --version) echo '2.2.0 (Claude Code)'; exit ;;
 esac
+case "$*" in *--no-session-persistence*)
+	echo '{"type":"control_response","response":{"subtype":"success","response":{"rate_limits":{"five_hour":{"utilization":12}}}}}'
+	exit ;;
+esac
 printf '%s\0' "$@" > .local/args
 read line
 echo '{"type":"control_response","response":{"subtype":"success","request_id":"fp-initialize","response":{}}}'
@@ -73,6 +77,13 @@ func TestPipedRunPrintsTheHeaderAtEachBoundary(t *testing.T) {
 	}
 	if got := piped(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("first run:\n%s", strings.Join(got, "\n"))
+	}
+	logged, err := os.ReadFile(filepath.Join(root, ".local", "tools", "fireplace", "loop.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(logged), `"five_hour":{"before":{"used":12},"after":{}}`) {
+		t.Errorf("usage was not recorded:\n%s", logged)
 	}
 	sent, err := os.ReadFile(filepath.Join(root, ".local", "args"))
 	if err != nil {
