@@ -109,10 +109,11 @@ func TestUnknownWriteTargetIsNamed(t *testing.T) {
 	root, _ := repository(t)
 	p := engine(t, root)
 	for command, want := range map[string]string{
-		`echo > "$out"`:      `the value of "$out" is not known`,
-		`echo > sub/$name`:   `the value of sub/$name is not known`,
-		`echo > $(mktemp)`:   `the value of $(mktemp) is not known`,
-		`touch "$somewhere"`: `the value of "$somewhere" is not known`,
+		`echo > "$out"`:                        `the value of "$out" is not known`,
+		`echo > sub/$name`:                     `the value of sub/$name is not known`,
+		`echo > $(mktemp)`:                     `the value of $(mktemp) is not known`,
+		`touch "$somewhere"`:                   `the value of "$somewhere" is not known`,
+		`grep -rl x sub | xargs sed -i s/a/b/`: `list the files first, then run the command without xargs`,
 	} {
 		if d := p.Decide(Request{Action: Run, Command: command}); d.Allow || !strings.Contains(d.Reason, want) {
 			t.Errorf("%q: got %+v, want a reason containing %s", command, d, want)

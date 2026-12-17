@@ -339,6 +339,9 @@ func unescape(text, escapes string) string {
 	return b.String()
 }
 
+// fromXargs stands for the arguments xargs reads from its input.
+const fromXargs = "(from xargs)"
+
 var devices = []string{"/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"}
 
 // target denies unless every directory the shell may be in puts w inside the
@@ -352,7 +355,9 @@ func (s *shell) target(w word, at dirs, destructive bool) {
 		return
 	}
 	if !w.known || w.text == "" {
-		if w.source != "" {
+		if w.text == fromXargs {
+			s.deny("xargs would write to files named by its input, which cannot be checked; list the files first, then run the command without xargs, naming them")
+		} else if w.source != "" {
 			s.deny("cannot tell where this command writes: the value of %s is not known until it runs; use a literal path", w.source)
 		} else {
 			s.deny("cannot tell where this command writes (%q); use a literal path", w.text)
