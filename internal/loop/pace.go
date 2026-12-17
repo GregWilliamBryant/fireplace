@@ -107,12 +107,16 @@ func appendPause(root string, r PauseRecord) error {
 // WaitUntil waits for the wall clock to reach until. It checks as it goes, as a
 // timer does not advance while the machine is suspended.
 func WaitUntil(ctx context.Context, until time.Time) error {
+	return waitUntil(ctx, until, time.Now, 5*time.Second)
+}
+
+func waitUntil(ctx context.Context, until time.Time, now func() time.Time, check time.Duration) error {
 	for {
-		left := until.Sub(time.Now().Round(0))
+		left := until.Sub(now().Round(0))
 		if left <= 0 {
 			return ctx.Err()
 		}
-		timer := time.NewTimer(min(left, 5*time.Second))
+		timer := time.NewTimer(min(left, check))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
@@ -143,6 +147,9 @@ func (e Engine) hold(ctx context.Context, iteration, done int, anchor time.Time,
 		if reading.FiveHour.Used == nil || reading.FiveHour.ResetsAt.IsZero() {
 			warn(fmt.Errorf("usage was reported without the 5-hour window, so the loop is not paced"))
 			break
+		}
+		if _, until := reached(reading, e.Pacer.Now()); !until.IsZero() {
+			break // a full window is waited out, not paced
 		}
 		records, err := ReadRecords(e.Spec.Root)
 		if err != nil {

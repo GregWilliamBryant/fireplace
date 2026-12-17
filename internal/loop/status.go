@@ -41,7 +41,10 @@ func (h *history) add(r Record) {
 		h.tasks = map[string]tally{}
 	}
 	t := h.tasks[r.Worked]
-	t.attempts++
+	// A usage limit cutting an iteration off says nothing of the task.
+	if r.Usage == nil || !r.Usage.LimitReached {
+		t.attempts++
+	}
 	t.elapsed += took
 	h.tasks[r.Worked] = t
 }

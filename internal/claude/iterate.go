@@ -11,6 +11,7 @@ import (
 
 	"fireplace/internal/config"
 	"fireplace/internal/event"
+	"fireplace/internal/usage"
 )
 
 // exitGrace is how long claude has to exit after its result before it is ended.
@@ -42,6 +43,7 @@ func Iterate(ctx context.Context, cfg config.Config, appended, root, turn string
 	}
 
 	var result *event.Completed
+	var rejected event.RateLimit
 	var failure error
 	var grace *time.Timer
 	defer func() {
@@ -52,6 +54,10 @@ func Iterate(ctx context.Context, cfg config.Config, appended, root, turn string
 	for e := range s.Events() {
 		observe(e)
 		switch e := e.(type) {
+		case event.RateLimit:
+			if e.Status == "rejected" {
+				rejected = e
+			}
 		case event.Completed:
 			result = &e
 			// Nothing more will be said; let claude exit, so its status is known.
@@ -66,6 +72,8 @@ func Iterate(ctx context.Context, cfg config.Config, appended, root, turn string
 	switch {
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
+	case result != nil && result.LimitReached:
+		return nil, &usage.LimitError{Limit: rejected.Limit, ResetsAt: rejected.ResetsAt, Message: strings.TrimSpace(result.Result)}
 	case result != nil && result.IsError:
 		exit := ""
 		if failure != nil {

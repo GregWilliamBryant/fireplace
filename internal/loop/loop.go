@@ -39,6 +39,7 @@ const (
 	EndFailed      Ending = "failed"
 	EndInterrupted Ending = "interrupted"
 	EndVersion     Ending = "unsupported-version"
+	EndUsage       Ending = "usage-limit"
 )
 
 // Result describes a finished run.
@@ -60,6 +61,8 @@ func (r Result) String() string {
 		return fmt.Sprintf("PASS | %s is Complete | %s", r.Spec, count)
 	case EndLimit:
 		return fmt.Sprintf("FAIL | iteration limit reached after %s | %s is %s", count, r.Spec, r.State)
+	case EndUsage:
+		return fmt.Sprintf("BLOCKED | %s stopped after %s | %s", r.Spec, count, r.Detail)
 	case EndDirection:
 		return fmt.Sprintf("BLOCKED | %s needs direction after %s | %s", r.Spec, count, r.Detail)
 	case EndInterrupted:
@@ -117,12 +120,15 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 		}
 		warned = true
 	}
-	var anchor time.Time // when the last iteration ended
+	var anchor time.Time      // when the last iteration ended
+	var hit *usage.LimitError // the limit that cut it off
+	var stale int             // cuts in a row with no reset to wait for
 	for {
-		// Pacing is between iterations: a run's first is never held back.
-		if result.Iterations > 0 && result.State != completeState && ctx.Err() == nil && result.Iterations < e.Limit {
-			// An interruption is seen below.
-			if err := e.hold(ctx, result.Iterations+1, result.Iterations, anchor, warn); err != nil {
+		if result.State != completeState && ctx.Err() == nil && result.Iterations < e.Limit {
+			if err := e.ready(ctx, result.Iterations, anchor, hit, &stale, warn); errors.Is(err, errResetUnknown) {
+				result.Ending, result.Detail = EndUsage, err.Error()
+				return result, nil
+			} else if err != nil {
 				result.Ending = EndInterrupted
 				return result, nil
 			}
@@ -147,9 +153,12 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 		if latest, err := e.Spec.Read(); err == nil {
 			doc = latest
 		}
-		record, report, stop, err := e.iterate(ctx, request, watch(e.Spec, past, request, time.Now(), doc, last))
+		record, report, stop, err := e.iterate(ctx, request, watch(e.Spec, past, request, time.Now(), doc, last), &hit)
 		if err != nil {
 			return result, err
+		}
+		if hit == nil {
+			stale = 0
 		}
 		after, readErr := e.Spec.Read()
 		state := after.State
@@ -190,8 +199,10 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 }
 
 // iterate runs one session. stop is set if the run cannot continue; report is
-// nil unless the session returned a valid one.
-func (e Engine) iterate(ctx context.Context, request Request, watch func(time.Time) Status) (record Record, report *Report, stop Ending, err error) {
+// nil unless the session returned a valid one, and hit is set to the usage limit
+// that cut the session off, or to nil.
+func (e Engine) iterate(ctx context.Context, request Request, watch func(time.Time) Status, hit **usage.LimitError) (record Record, report *Report, stop Ending, err error) {
+	*hit = nil
 	turn, err := json.Marshal(request)
 	if err != nil {
 		return record, nil, "", err
@@ -216,6 +227,14 @@ func (e Engine) iterate(ctx context.Context, request Request, watch func(time.Ti
 		if ctx.Err() != nil {
 			record.Outcome = Interrupted
 			return record, nil, EndInterrupted, nil
+		}
+		if errors.As(runErr, hit) {
+			record.Outcome, record.Error = Limited, runErr.Error()
+			if record.Usage == nil {
+				record.Usage = &measurement
+			}
+			record.Usage.LimitReached = true
+			return record, nil, "", nil
 		}
 		record.Outcome, record.Error = Failed, runErr.Error()
 		return record, nil, EndFailed, nil

@@ -60,6 +60,15 @@ milestone.
 | Failed | Claude could not start, exited non-zero, returned an error or gave no result |
 | Unsupported version | A report names a schema version `fp` does not know |
 | Interrupted | Ctrl-C or SIGTERM; the session is ended |
+| Usage limit | A limit cut an iteration off, and neither the session nor `get_usage` says when it resets |
+
+A session cut off by a usage limit is recorded as `limited`: it is neither a
+failure nor an attempt at its task. Before each iteration, the run's first
+included, the loop waits out any full 5-hour or weekly window. After a wait it
+goes by a new reading, so a limit still reached is waited for again. A cut with
+no reset in the future is checked once more after `usage.Interval`, as the
+reading may predate it. If its reported reset has passed and no window is full,
+one more iteration is tried; a second such cut in a row ends the run.
 
 A session is ended with SIGTERM and killed only if it has not exited shortly
 after: killing Claude outright leaves the commands it is running behind. Windows

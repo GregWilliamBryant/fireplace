@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"fireplace/internal/config"
 	"fireplace/internal/event"
 	"fireplace/internal/policy"
+	"fireplace/internal/usage"
 )
 
 const fakeClaude = "FP_TEST_FAKE_CLAUDE"
@@ -61,6 +63,11 @@ func fake(behaviour string, args []string) {
 	}
 	fmt.Println(`{"type":"control_response","response":{"subtype":"success","request_id":"fp-initialize","response":{}}}`)
 	read() // the user turn
+	if path, ok := strings.CutPrefix(behaviour, "replay:"); ok {
+		session, _ := os.ReadFile(path)
+		_, _ = os.Stdout.Write(session)
+		os.Exit(1)
+	}
 	settings, _ := os.ReadFile(args[slices.Index(args, "--settings")+1])
 	replies := []string{string(settings), strings.Join(args, " ")}
 	for _, request := range []string{
@@ -162,6 +169,27 @@ func TestGovernedSessionAnswersByPolicy(t *testing.T) {
 	}
 	if len(lines) != 4 || first.Tool != "Bash" || first.Input != "touch ok" || !first.Allowed || first.Reason == "" {
 		t.Errorf("decision log:\n%s", data)
+	}
+}
+
+func TestIterateReportsTheLimitThatRefusedIt(t *testing.T) {
+	for fixture, want := range map[string]usage.LimitError{
+		"session-five-hour-limit.jsonl": {Limit: usage.FiveHour, ResetsAt: time.Unix(1797503400, 0)},
+		"session-weekly-limit.jsonl":    {Limit: usage.Weekly, ResetsAt: time.Unix(1797645600, 0)},
+	} {
+		path, err := filepath.Abs(filepath.Join("testdata", "usage", fixture))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv(fakeClaude, "replay:"+path)
+		t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+		cfg := config.Default("")
+		cfg.Path = os.Args[0]
+		_, err = Iterate(context.Background(), cfg, "", t.TempDir(), "go", func(event.Event) {})
+		var got *usage.LimitError
+		if !errors.As(err, &got) || got.Limit != want.Limit || !got.ResetsAt.Equal(want.ResetsAt) || got.Message == "" {
+			t.Errorf("%s: %#v", fixture, err)
+		}
 	}
 }
 
