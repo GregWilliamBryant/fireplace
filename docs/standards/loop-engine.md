@@ -118,7 +118,7 @@ A loop's events go through the same timeline and renderer as chat (`feed` in
 ended. Everything Claude or a tool wrote has its control characters removed where
 rows are drawn. Payloads and the number of activities held are capped
 (`bound.go`); activity let go of is kept only as transcript lines, themselves
-capped. Usage limits are not displayed: nothing reports them to the display yet.
+capped. Usage is shown as described under Usage display.
 
 On a terminal the header is pinned above the activity, rollups are selected and
 expanded with chat's keys, and the transcript is printed when the run ends. No
@@ -159,10 +159,50 @@ usage was measured have neither key. Tokens and cost are the session's own, but
 utilization is the account's, so other sessions are included in its change.
 `loop.Derive` totals records by task and by spec, and defines a retry.
 
+## Usage display
+
+The used percentage and reset time of the 5-hour and weekly windows are shown
+persistently, in a loop's header and in interactive sessions, as
+`5h 42% resets 15:04 · week 18% resets Mon 09:00`. Values come from the shared
+`usage.Reader` (polled every 10 seconds, at most one `get_usage` a minute) and
+from `rate_limit_event`s, whichever is newer (`usage.Latest`). A window whose
+reset has passed, or that was not reported, is shown as `usage unknown`, and
+100% appears only when the limit is full. While a loop paces or waits, a line
+gives the reason and the time it continues.
+
+When output is not a terminal there are no cursor controls: usage is printed as
+a line at the start and end of each iteration and when a pause begins. `fp
+"message"` with stdout not a terminal has no usage source, so shows none.
+
+## Estimation and pacing
+
+`loop.Predict` estimates, only from `loop.jsonl` and the current reading, the
+percentage points of the 5-hour window and the time one iteration takes, and how
+many iterations remain. No model is asked. The basis is the spec's own measured
+iterations; failing `minSamples` (3) of those, every spec's; failing those, how
+far the current window has moved (`FromWindow`), which never delays before a
+change has been observed. At most the latest `maxSamples` (30) are used.
+
+Before each iteration, `Pacer` delays it if the predicted use until the 5-hour
+reset exceeds what is left, by just enough that exhaustion is no earlier than
+the reset; otherwise there is no delay. Delays fall only between iterations and
+never interrupt a running one. The delay is measured from the end of the last
+iteration and recalculated from a fresh reading whenever one expires, so other
+sessions' use counts. Readings pass through the one-minute `usage.Reader`, so
+one may be up to a minute old. A delay reports its measurements and prediction
+(`Pause.String`) and is recorded in `pauses.jsonl`, apart from iteration time.
+Ctrl-C ends a delay or reset wait as Interrupted; waiting follows the wall
+clock, so a suspended machine resumes on time.
+
+If usage cannot be read, or lacks the 5-hour window, the loop reports that once
+and carries on unpaced; only after a limit is reached does an unreadable state
+stop it (see above).
+
 ## Files
 
 Both are under `.local/tools/fireplace/`, which an unattended agent may not write.
 
 - `loop.jsonl`: one `loop.Record` per iteration.
+- `pauses.jsonl`: one `loop.PauseRecord` per pacing delay (`pace`) or reset wait (`reset`).
 - `locks/<spec>.lock`: an operating-system file lock, so a crash leaves nothing to
   clear. The file itself stays.
