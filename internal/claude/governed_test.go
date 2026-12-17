@@ -68,6 +68,18 @@ func fake(behaviour string, args []string) {
 		_, _ = os.Stdout.Write(session)
 		os.Exit(1)
 	}
+	if event, ok := strings.CutPrefix(behaviour, "carries-on:"); ok {
+		// It reports the event and would keep working until it is ended.
+		fmt.Printf(`{"type":"rate_limit_event","rate_limit_info":%s}`+"\n", event)
+		time.Sleep(2 * time.Second)
+		fmt.Println(`{"type":"result","subtype":"success","result":"","structured_output":"finished"}`)
+		return
+	}
+	if event, ok := strings.CutPrefix(behaviour, "finishes-then:"); ok {
+		fmt.Println(`{"type":"result","subtype":"success","result":"","structured_output":"finished"}`)
+		fmt.Printf(`{"type":"rate_limit_event","rate_limit_info":%s}`+"\n", event)
+		return
+	}
 	settings, _ := os.ReadFile(args[slices.Index(args, "--settings")+1])
 	replies := []string{string(settings), strings.Join(args, " ")}
 	for _, request := range []string{
@@ -190,6 +202,57 @@ func TestIterateReportsTheLimitThatRefusedIt(t *testing.T) {
 		if !errors.As(err, &got) || got.Limit != want.Limit || !got.ResetsAt.Equal(want.ResetsAt) || got.Message == "" {
 			t.Errorf("%s: %#v", fixture, err)
 		}
+	}
+}
+
+func TestIterateEndsASessionOnPaidExtraUsage(t *testing.T) {
+	const fiveReset, weekReset = 1797503400, 1797645600
+	windows := func(five, week string) string {
+		return fmt.Sprintf(`"unifiedWindows":{"five_hour":{"utilization":%s,"resetsAt":%d},"seven_day":{"utilization":%s,"resetsAt":%d}}`, five, fiveReset, week, weekReset)
+	}
+	for name, c := range map[string]struct {
+		info  string
+		limit string // empty if the session is left to finish
+		reset int64
+	}{
+		"serving":             {`{"status":"allowed","overageInUse":true,` + windows("1", "0.5") + `}`, usage.FiveHour, fiveReset},
+		"serving, no windows": {`{"status":"allowed","isUsingOverage":true,"rateLimitType":"five_hour","resetsAt":1797503400}`, usage.FiveHour, fiveReset},
+		"enabled, 5-hour":     {`{"status":"allowed","overageStatus":"allowed",` + windows("1", "0.5") + `}`, usage.FiveHour, fiveReset},
+		"enabled, weekly":     {`{"status":"allowed","overageStatus":"allowed",` + windows("0.5", "1") + `}`, usage.Weekly, weekReset},
+		"enabled, both":       {`{"status":"allowed","overageStatus":"allowed",` + windows("1", "1") + `}`, usage.Weekly, weekReset},
+		"enabled, room left":  {`{"status":"allowed","overageStatus":"allowed",` + windows("0.99", "0.5") + `}`, "", 0},
+		"disabled, full":      {`{"status":"allowed","overageStatus":"rejected",` + windows("1", "0.5") + `}`, "", 0},
+		"unknown":             {`{"status":"allowed","isUsingOverage":false}`, "", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(fakeClaude, "carries-on:"+c.info)
+			t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+			cfg := config.Default("")
+			cfg.Path = os.Args[0]
+			out, err := Iterate(context.Background(), cfg, "", t.TempDir(), "go", func(event.Event) {})
+			if c.limit == "" {
+				if err != nil || string(out) != `"finished"` {
+					t.Fatalf("got %s, %v", out, err)
+				}
+				return
+			}
+			var got *usage.LimitError
+			if out != nil || !errors.As(err, &got) || got.Limit != c.limit || got.ResetsAt.Unix() != c.reset || !strings.Contains(got.Message, "paid extra usage") {
+				t.Fatalf("got %s, %#v", out, err)
+			}
+		})
+	}
+}
+
+func TestIterateReportsPaidExtraUsageLearnedAfterTheResult(t *testing.T) {
+	t.Setenv(fakeClaude, `finishes-then:{"status":"allowed","overageInUse":true,"rateLimitType":"five_hour","resetsAt":1797503400}`)
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	cfg := config.Default("")
+	cfg.Path = os.Args[0]
+	out, err := Iterate(context.Background(), cfg, "", t.TempDir(), "go", func(event.Event) {})
+	var got *usage.LimitError
+	if out != nil || !errors.As(err, &got) || got.Limit != usage.FiveHour {
+		t.Fatalf("got %s, %#v", out, err)
 	}
 }
 

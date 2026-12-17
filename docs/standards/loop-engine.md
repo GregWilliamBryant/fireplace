@@ -60,7 +60,7 @@ milestone.
 | Failed | Claude could not start, exited non-zero, returned an error or gave no result |
 | Unsupported version | A report names a schema version `fp` does not know |
 | Interrupted | Ctrl-C or SIGTERM; the session is ended |
-| Usage limit | A limit cut an iteration off, and neither the session nor `get_usage` says when it resets |
+| Usage limit | A limit was reached, and either nothing says when it resets or paid extra usage cannot be ruled out |
 
 A session cut off by a usage limit is recorded as `limited`: it is neither a
 failure nor an attempt at its task. Before each iteration, the run's first
@@ -69,6 +69,16 @@ goes by a new reading, so a limit still reached is waited for again. A cut with
 no reset in the future is checked once more after `usage.Interval`, as the
 reading may predate it. If its reported reset has passed and no window is full,
 one more iteration is tried; a second such cut in a row ends the run.
+
+A loop never works on paid extra usage, and no setting permits it:
+
+- A session is ended, as if a limit had cut it off, when a `rate_limit_event`
+  reports paid usage in use, or a full window with `overageStatus` allowing paid
+  usage. Events follow the response they describe, so a request that crosses the
+  limit unannounced can be paid for before `fp` hears of it.
+- After a limit is reached, an iteration starts only if a reading says extra usage
+  is off or shows room in both windows. `fp` asks again a few times
+  (`paidChecks`), then ends the run as Usage limit.
 
 A session is ended with SIGTERM and killed only if it has not exited shortly
 after: killing Claude outright leaves the commands it is running behind. Windows

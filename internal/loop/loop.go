@@ -125,7 +125,7 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 	var stale int             // cuts in a row with no reset to wait for
 	for {
 		if result.State != completeState && ctx.Err() == nil && result.Iterations < e.Limit {
-			if err := e.ready(ctx, result.Iterations, anchor, hit, &stale, warn); errors.Is(err, errResetUnknown) {
+			if err := e.ready(ctx, result.Iterations, anchor, hit, &stale, warn); errors.Is(err, errResetUnknown) || errors.Is(err, errPaidUnknown) {
 				result.Ending, result.Detail = EndUsage, err.Error()
 				return result, nil
 			} else if err != nil {

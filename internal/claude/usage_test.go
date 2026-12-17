@@ -60,7 +60,7 @@ func TestDecodesRecordedRateLimits(t *testing.T) {
 			refused(usage.FiveHour, fiveReset, 100, 51),
 		}, true},
 		{"session-overage.jsonl", []event.RateLimit{{Status: "allowed", Limit: usage.FiveHour, ResetsAt: time.Unix(fiveReset, 0),
-			FiveHour: window(100, fiveReset), Weekly: window(51, weekReset), ExtraInUse: true}}, false},
+			FiveHour: window(100, fiveReset), Weekly: window(51, weekReset), ExtraInUse: true, ExtraAllowed: true}}, false},
 		{"session-no-windows.jsonl", []event.RateLimit{{Status: "allowed"}}, false},
 	}
 	for _, tt := range tests {

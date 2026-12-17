@@ -39,6 +39,77 @@ func (r *resetRun) window(five float64, fiveIn time.Duration, week float64, week
 	return usage.Reading{
 		FiveHour: usage.Window{Used: &five, ResetsAt: r.now.Add(fiveIn)},
 		Weekly:   usage.Window{Used: &week, ResetsAt: r.now.Add(weekIn)},
+		Extra:    usage.ExtraDisabled,
+	}
+}
+
+func TestRunAfterAResetStartsOnlyIfPaidUsageIsRuledOut(t *testing.T) {
+	room, spent := 3.0, 100.0
+	for name, c := range map[string]struct {
+		after   usage.Reading
+		readErr error
+		starts  bool
+	}{
+		"disabled, window still shown full": {usage.Reading{FiveHour: usage.Window{Used: &spent}, Extra: usage.ExtraDisabled}, nil, true},
+		"enabled, room in both":             {usage.Reading{FiveHour: usage.Window{Used: &room}, Weekly: usage.Window{Used: &room}, Extra: usage.ExtraEnabled}, nil, true},
+		"unknown, room in both":             {usage.Reading{FiveHour: usage.Window{Used: &room}, Weekly: usage.Window{Used: &room}}, nil, true},
+		"enabled, window still shown full":  {usage.Reading{FiveHour: usage.Window{Used: &spent}, Weekly: usage.Window{Used: &room}, Extra: usage.ExtraEnabled}, nil, false},
+		"unknown, window missing":           {usage.Reading{FiveHour: usage.Window{Used: &room}}, nil, false},
+		"unreadable":                        {usage.Reading{}, errors.New("nope"), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newResetRun(t, nil)
+			r.reading = r.window(100, time.Hour, 20, 48*time.Hour)
+			r.onWait = func() error {
+				if len(r.waits) == 1 {
+					r.reading, r.readErr = c.after, c.readErr
+				}
+				return nil
+			}
+			if c.starts {
+				r.run(EndLimit)
+				if len(r.waits) != 1 || len(r.turns) != 1 {
+					t.Fatalf("%d iterations, waited until %v", len(r.turns), r.waits)
+				}
+				return
+			}
+			result := r.run(EndUsage)
+			if len(r.turns) != 0 || len(r.waits) != 1+paidChecks || !strings.Contains(result.Detail, "cannot rule out paid extra usage") {
+				t.Fatalf("%d iterations, waited until %v; %s", len(r.turns), r.waits, result)
+			}
+		})
+	}
+}
+
+func TestRunResumesOncePaidUsageCanBeRuledOut(t *testing.T) {
+	r := newResetRun(t, nil)
+	r.reading = r.window(100, time.Hour, 20, 48*time.Hour)
+	r.onWait = func() error {
+		switch len(r.waits) {
+		case 1:
+			r.readErr = errors.New("no network yet")
+		case 2:
+			r.readErr, r.reading = nil, r.window(2, 5*time.Hour, 20, 48*time.Hour)
+		}
+		return nil
+	}
+	r.run(EndLimit)
+	if len(r.waits) != 2 || len(r.turns) != 1 {
+		t.Fatalf("%d iterations, waited until %v", len(r.turns), r.waits)
+	}
+}
+
+func TestRunDoesNotRetryACutOffIterationOnUnknownExtraUsage(t *testing.T) {
+	r := newResetRun(t, nil, nil)
+	r.sessions = []error{&usage.LimitError{Limit: usage.FiveHour, ResetsAt: r.now.Add(-time.Second)}, nil}
+	five := 40.0
+	r.onWait = func() error {
+		r.reading = usage.Reading{FiveHour: usage.Window{Used: &five}}
+		return nil
+	}
+	r.run(EndUsage)
+	if len(r.turns) != 1 {
+		t.Fatalf("%d iterations, waited until %v", len(r.turns), r.waits)
 	}
 }
 

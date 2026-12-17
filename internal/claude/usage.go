@@ -156,6 +156,9 @@ func rateLimit(raw json.RawMessage) []event.Event {
 			e.ExtraInUse = true
 		}
 	}
+	var overage string
+	_ = json.Unmarshal(info["overageStatus"], &overage)
+	e.ExtraAllowed = overage == "allowed" || overage == "allowed_warning"
 	var windows map[string]json.RawMessage
 	_ = json.Unmarshal(info["unifiedWindows"], &windows)
 	e.FiveHour = eventWindow(windows[usage.FiveHour])

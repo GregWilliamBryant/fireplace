@@ -78,6 +78,8 @@ type RateLimit struct {
 	FiveHour   usage.Window
 	Weekly     usage.Window
 	ExtraInUse bool // paid extra usage is serving requests
+	// ExtraAllowed says paid extra usage would serve requests past a full limit.
+	ExtraAllowed bool
 }
 
 type Failed struct{ Err error }
