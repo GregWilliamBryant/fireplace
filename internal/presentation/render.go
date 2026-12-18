@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/charmbracelet/lipgloss"
 
@@ -45,18 +46,39 @@ func renderActivity(a activity.Activity, ap appearance, width int) []string {
 	return box(rowsFor(a, ap, sk, width-boxPadding), sk, width)
 }
 
+// box draws rows. Everything Claude or a tool wrote passes through here, so this
+// is where it is stopped from driving the terminal.
 func box(rows []row, sk skin, width int) []string {
 	inner := width - boxPadding
 	pad := sk.fill().Render(" ")
 	lines := make([]string, len(rows))
 	for i, r := range rows {
-		lines[i] = pad + spread(inner, r.left, r.right, sk.fill()) + pad
+		left := make([]segment, len(r.left))
+		for j, s := range r.left {
+			left[j] = segment{printable(s.text), s.style}
+		}
+		right := segment{printable(r.right.text), r.right.style}
+		lines[i] = pad + spread(inner, left, right, sk.fill()) + pad
 	}
 	return lines
 }
 
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\t':
+			return ' '
+		case unicode.IsControl(r):
+			return -1
+		}
+		return r
+	}, s)
+}
+
 func rowsFor(a activity.Activity, ap appearance, sk skin, width int) []row {
 	switch a.Kind {
+	case activity.Boundary:
+		return wrapped("── "+a.Text, width, sk.strong())
 	case activity.Prompt:
 		return wrapped("❯ "+a.Text, width, sk.strong())
 	case activity.Notice:

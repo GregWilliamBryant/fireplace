@@ -40,7 +40,7 @@ func listSpecs(out io.Writer, dir string) error {
 }
 
 // runSpec loops over the spec until it is Complete, showing where it stands and
-// printing a line for each iteration and every refused tool call.
+// what each iteration does.
 func runSpec(ctx context.Context, out io.Writer, dir, name string, limit int) error {
 	spec, err := loop.Find(dir, name)
 	if err != nil {
@@ -62,15 +62,10 @@ func runSpec(ctx context.Context, out io.Writer, dir, name string, limit int) er
 	appended := communication.Protocol(communication.Unattended, true) + "\n\n" + communication.Loop(spec.Path())
 
 	var display presentation.LoopDisplay
-	line := func(format string, args ...any) { display.Print(fmt.Sprintf(format, args...)) }
-	observe := func(e event.Event) {
-		if denied, ok := e.(event.Denied); ok {
-			line("%s", presentation.Denial(denied))
-		}
-	}
+	observe := func(e event.Event) { display.Observe(e) }
 	var result loop.Result
 	var runErr error
-	err = presentation.ShowLoop(out, isTerminal(out), func(shown presentation.LoopDisplay) {
+	err = presentation.ShowLoop(out, os.Stdin, isTerminal(out), func(shown presentation.LoopDisplay) {
 		display = shown
 		engine := loop.Engine{
 			Spec:  spec,
@@ -79,13 +74,7 @@ func runSpec(ctx context.Context, out io.Writer, dir, name string, limit int) er
 				return claude.Iterate(ctx, cfg, appended, dir, turn, observe)
 			}),
 			Started: display.Running,
-			Ended: func(r loop.Record, s loop.Status) {
-				line("%s", presentation.Iteration(r))
-				if r.Disagreement != "" {
-					line("%s", presentation.Disagreement(r))
-				}
-				display.Ended(s)
-			},
+			Ended:   display.Ended,
 		}
 		result, runErr = engine.Run(ctx)
 	})

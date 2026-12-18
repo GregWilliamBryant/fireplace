@@ -4,4 +4,4 @@ package presentation
 
 import "golang.org/x/sys/unix"
 
-const getModes, setModes = unix.TIOCGETA, unix.TIOCSETA
+const getModes, setModes, flushModes = unix.TIOCGETA, unix.TIOCSETA, unix.TIOCSETAF

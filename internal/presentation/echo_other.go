@@ -2,8 +2,11 @@
 
 package presentation
 
-import "io"
+import (
+	"io"
+	"os"
+)
 
-// silenceEcho does nothing here: a Windows console echoes only what is being
+// takeInput reads no keys here: a Windows console echoes only what is being
 // read, and nothing reads it.
-func silenceEcho(io.Writer) (restore func()) { return func() {} }
+func takeInput(*os.File, io.Writer) (keys io.Reader, restore func()) { return nil, func() {} }

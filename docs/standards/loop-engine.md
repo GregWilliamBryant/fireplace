@@ -92,11 +92,24 @@ only those with a `T<n>` identifier can be shown or counted.
 Attempts and times are totalled from `loop.jsonl`, so there is no second store.
 Moving or deleting the log resets them.
 
-On a terminal the header is pinned above the latest output, which is all printed
-when the run ends. The display reads no input and handles no signals, so Ctrl-C
-behaves as it does without it. It turns terminal echo off while it is up: a
-typed Enter would otherwise scroll the header away. Otherwise the header is
-printed as a line at the start and end of each iteration. Terminal behaviour is
+## Display
+
+A loop's events go through the same timeline and renderer as chat (`feed` in
+`internal/presentation`), with a boundary line where each iteration starts and
+ended. Everything Claude or a tool wrote has its control characters removed where
+rows are drawn. Payloads and the number of activities held are capped
+(`bound.go`); activity let go of is kept only as transcript lines, themselves
+capped. Usage limits are not displayed: nothing reports them to the display yet.
+
+On a terminal the header is pinned above the activity, rollups are selected and
+expanded with chat's keys, and the transcript is printed when the run ends. No
+key ends a loop. The display handles no signals and never puts the terminal in
+raw mode, which would stop Ctrl-C interrupting `fp` and Claude: it reads keys in
+non-canonical mode with `ISIG` on, through a reader that is not a file, since
+bubbletea raws any terminal file it is given. Echo is off while it is up: a
+typed Enter would otherwise scroll the header away. When output is not a
+terminal, each activity is printed as unstyled summary lines once it is over, and
+the header as a line at the start and end of each iteration. Terminal behaviour is
 tested on a pseudo-terminal, on Linux only
 (`cmd/fireplace/terminal_linux_test.go`).
 
