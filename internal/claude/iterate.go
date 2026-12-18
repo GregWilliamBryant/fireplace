@@ -11,6 +11,7 @@ import (
 
 	"fireplace/internal/config"
 	"fireplace/internal/event"
+	"fireplace/internal/usage"
 )
 
 // exitGrace is how long claude has to exit after its result before it is ended.
@@ -42,6 +43,8 @@ func Iterate(ctx context.Context, cfg config.Config, appended, root, turn string
 	}
 
 	var result *event.Completed
+	var rejected event.RateLimit
+	var paid *usage.LimitError
 	var failure error
 	var grace *time.Timer
 	defer func() {
@@ -52,6 +55,17 @@ func Iterate(ctx context.Context, cfg config.Config, appended, root, turn string
 	for e := range s.Events() {
 		observe(e)
 		switch e := e.(type) {
+		case event.RateLimit:
+			if e.Status == "rejected" {
+				rejected = e
+			}
+			// There is no setting that permits this. It holds after the result
+			// too: the loop's next reading can be a minute old and show room.
+			if paid == nil {
+				if paid = paidUsage(e); paid != nil {
+					s.cancel()
+				}
+			}
 		case event.Completed:
 			result = &e
 			// Nothing more will be said; let claude exit, so its status is known.
@@ -66,6 +80,10 @@ func Iterate(ctx context.Context, cfg config.Config, appended, root, turn string
 	switch {
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
+	case paid != nil:
+		return nil, paid
+	case result != nil && result.LimitReached:
+		return nil, &usage.LimitError{Limit: rejected.Limit, ResetsAt: rejected.ResetsAt, Message: strings.TrimSpace(result.Result)}
 	case result != nil && result.IsError:
 		exit := ""
 		if failure != nil {
@@ -78,6 +96,34 @@ func Iterate(ctx context.Context, cfg config.Config, appended, root, turn string
 		return nil, errors.New("claude ended without a result")
 	}
 	return result.Structured, nil
+}
+
+// paidUsage is the limit to wait out if e says paid extra usage is serving the
+// session, or would serve its next request, and nil otherwise.
+func paidUsage(e event.RateLimit) *usage.LimitError {
+	limit := usage.LimitError{Limit: e.Limit, ResetsAt: e.ResetsAt}
+	full := false
+	for _, w := range []struct {
+		limit string
+		usage.Window
+	}{{usage.FiveHour, e.FiveHour}, {usage.Weekly, e.Weekly}} {
+		if w.Used == nil || *w.Used < 100 {
+			continue
+		}
+		if !full || w.ResetsAt.After(limit.ResetsAt) {
+			limit.Limit, limit.ResetsAt = w.limit, w.ResetsAt
+		}
+		full = true
+	}
+	switch {
+	case e.ExtraInUse:
+		limit.Message = "the session was stopped: paid extra usage was serving it"
+	case full && e.ExtraAllowed && e.Status != "rejected":
+		limit.Message = "the session was stopped: a usage limit is full and paid extra usage would serve it"
+	default:
+		return nil
+	}
+	return &limit
 }
 
 func firstOf(values ...string) string {

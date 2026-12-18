@@ -39,6 +39,7 @@ case "$1" in
 --help) echo '--permission-prompts <target>'; exit ;;
 --version) echo '2.2.0 (Claude Code)'; exit ;;
 esac
+case "$*" in *--no-session-persistence*) exit ;; esac
 read line
 echo '{"type":"control_response","response":{"subtype":"success","request_id":"fp-initialize","response":{}}}'
 read line
@@ -173,6 +174,7 @@ case "$1" in
 --help) echo '--permission-prompts <target>'; exit ;;
 --version) echo '2.2.0 (Claude Code)'; exit ;;
 esac
+case "$*" in *--no-session-persistence*) exit ;; esac
 read line
 echo '{"type":"control_response","response":{"subtype":"success","request_id":"fp-initialize","response":{}}}'
 read line
@@ -273,6 +275,7 @@ case "$1" in
 --help) echo '--permission-prompts <target>'; exit ;;
 --version) echo '2.2.0 (Claude Code)'; exit ;;
 esac
+case "$*" in *--no-session-persistence*) exit ;; esac
 read line
 echo '{"type":"control_response","response":{"subtype":"success","request_id":"fp-initialize","response":{}}}'
 read line

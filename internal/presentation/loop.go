@@ -48,7 +48,7 @@ func Iteration(r loop.Record) string {
 	switch r.Outcome {
 	case loop.Failed:
 		style = style.Foreground(bad)
-	case loop.Unknown, loop.Interrupted, loop.NeedsDirection:
+	case loop.Unknown, loop.Interrupted, loop.Limited, loop.NeedsDirection:
 		style = warnStyle
 	}
 	return style.Render(iterationText(r))

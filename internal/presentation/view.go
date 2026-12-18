@@ -23,7 +23,11 @@ func (m model) header(width int) []string {
 	s := m.timeline.Session
 	left := []segment{{"◆ " + firstNonEmpty(s.Model, "claude"), lipgloss.NewStyle().Foreground(accent)}, {" · " + m.activityState() + m.modeLabel(), mutedStyle}}
 	right := segment{fmt.Sprintf("session $%.4f · %d %s", s.Cost, s.Turns, plural(s.Turns, "turn", "turns")), mutedStyle}
-	return []string{spread(width, left, right, plainFill), meterRow(s, width)}
+	rows := []string{spread(width, left, right, plainFill), meterRow(s, width)}
+	if m.meter.source != nil {
+		rows = append(rows, mutedStyle.Render(fit(usageText(m.meter.latest, m.now), width)))
+	}
+	return rows
 }
 
 func (m model) modeLabel() string {

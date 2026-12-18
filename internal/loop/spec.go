@@ -16,6 +16,7 @@ var (
 	stateLine     = regexp.MustCompile(`(?m)^\*\*State:\*\*(.*)$`)
 	milestoneLine = regexp.MustCompile(`(?m)^\*\*Milestone:\*\*(.*)$`)
 	linkText      = regexp.MustCompile(`^\[([^\]]*)\]`)
+	afterLine     = regexp.MustCompile(`(?m)^\*\*After:\*\*(.*)$`)
 	heading       = regexp.MustCompile(`^##? `)
 	// A list item with a marker. The identifier may open a link or bold text.
 	taskLine = regexp.MustCompile(`^\s*[-*] (\[[ PCXx]\])\s+(?:\[|\*\*)?(T\d+[a-z]?\b)?`)
@@ -47,7 +48,8 @@ type Spec struct {
 // Document is what fp reads from spec.md.
 type Document struct {
 	State     string
-	Milestone string // its name; empty if none is given
+	Milestone string   // its name; empty if none is given
+	After     []string // specs that must be Complete before this one is chosen
 	Tasks     []Task
 }
 
@@ -136,6 +138,9 @@ func (s Spec) Read() (Document, error) {
 			doc.Milestone = strings.TrimSpace(link[1])
 		}
 	}
+	for _, m := range afterLine.FindAllSubmatch(data, -1) {
+		doc.After = append(doc.After, specNames(string(m[1]))...)
+	}
 	inTasks := false
 	for _, line := range strings.Split(string(data), "\n") {
 		if heading.MatchString(line) {
@@ -145,6 +150,22 @@ func (s Spec) Read() (Document, error) {
 		}
 	}
 	return doc, nil
+}
+
+// specNames splits a comma separated list of specs, each given plainly, as code
+// or as a link's text.
+func specNames(list string) []string {
+	var names []string
+	for _, item := range strings.Split(list, ",") {
+		item = strings.TrimSpace(item)
+		if link := linkText.FindStringSubmatch(item); link != nil {
+			item = link[1]
+		}
+		if item = strings.Trim(item, "` \t\r."); item != "" {
+			names = append(names, item)
+		}
+	}
+	return names
 }
 
 // Progress counts the tasks marked done, out of all that are listed.
