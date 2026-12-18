@@ -9,6 +9,9 @@ import (
 
 var errLocked = errors.New("locked")
 
+// ErrRunning reports a spec whose lock another run holds.
+var ErrRunning = errors.New("a loop is already running")
+
 // lock takes the spec's lock. The operating system releases it when fp exits,
 // however it exits, so a lock left by a crash does not block the next run. The
 // file itself stays: removing it would let two runs lock different files.
@@ -24,7 +27,7 @@ func lock(s Spec) (release func(), err error) {
 	if err := lockFile(f); err != nil {
 		_ = f.Close()
 		if errors.Is(err, errLocked) {
-			return nil, fmt.Errorf("a loop is already running for %s (lock %s)", s.Name, name)
+			return nil, fmt.Errorf("%w for %s (lock %s)", ErrRunning, s.Name, name)
 		}
 		return nil, fmt.Errorf("lock %s: %w", name, err)
 	}

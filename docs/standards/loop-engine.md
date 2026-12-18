@@ -21,7 +21,35 @@ colour is used only on a terminal.
 
 `loop.Spec.Read` is the one reader of `spec.md`, for the listing, the loop and
 the header. It takes the first line starting `**State:**` and `**Milestone:**`
-(the link text, if it is a link), and the tasks as described under Status.
+(the link text, if it is a link), every `**After:**` line, and the tasks as
+described under Status.
+
+## Running spec after spec
+
+`fp -auto` (`loop.Auto`) runs one spec's loop after another, each exactly as
+`fp -spec` would: same policy, baseline, lock and log. `-iterations` applies to
+each. It asks no model which to take and edits no spec.
+
+- Eligible: state exactly `Todo` or `In progress`, and every spec on its
+  `**After:**` line (comma separated names, plain, as code or as links) is
+  `Complete`. A missing name or a cycle among unfinished specs skips the spec.
+- Order: `In progress` first, then the milestone's place among the `###`
+  headings under `## Roadmap` in `docs/project/design.md` (matched by title,
+  ignoring `MS n —`; unmatched last), then name. States are read again before
+  each choice.
+- Only specs present at the start are taken, and none twice. `-dry-run` prints
+  the order assuming each spec completes, and the skips; it starts no session.
+- It moves on after Complete, Limit, Needs direction and Failed. It ends after
+  two Failed in succession, or on Interrupted, Usage limit or Unsupported
+  version, which the next spec would meet too. A spec locked by another run is
+  passed over.
+- The working tree (`git status`, without `.local/tools/fireplace`) must be
+  clean to start, and after any spec that did not become Complete. A folder that
+  git cannot check is not run.
+- The closing report gives each attempted spec's ending, iterations and elapsed
+  time (pauses included), why each other unfinished spec was not run, and any
+  uncommitted paths. It exits 0 only if the run could start and every spec that
+  was eligible at any point in it is `Complete`.
 
 ## Iteration prompt
 

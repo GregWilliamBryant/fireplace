@@ -25,6 +25,8 @@ import (
 
 const synopsis = `usage: fp [flags] [message]
        fp -spec name [-iterations n]    loop over a spec until it is Complete (unattended)
+       fp -auto [-dry-run] [-iterations n]
+                                        run eligible specs one after another (unattended)
        fp -specs                        list the specs in .local/specs, unfinished first
        fp [flags] init [-claude path]   prepare this folder, add the safety baseline and check claude
        fp [flags] test                  check claude is available
@@ -35,6 +37,12 @@ argument sends it once and exits (unattended). -spec runs up to -iterations
 fresh sessions on .local/specs/<name>/spec.md, stopping when its State is
 Complete, when it needs direction or when claude fails. -specs shows each spec's
 state, milestone and tasks done.
+
+-auto loops over every spec that is Todo or In progress, one at a time: In
+progress first, then by roadmap milestone, then by name. A spec with an
+"**After:** name, name" line waits until those are Complete. It needs a git
+working tree with no uncommitted changes. -dry-run shows the order and starts
+nothing. -iterations applies to each spec.
 
 Config: ~/.config/tools/fireplace/config.json, overridden by
 <repo>/.local/tools/fireplace/config-local.json. Missing config means defaults.
@@ -75,7 +83,9 @@ func run(args []string) error {
 	flags := flag.NewFlagSet("fp", flag.ContinueOnError)
 	requested := flags.String("mode", "", "override the communication mode: interactive, reporting or unattended (default: interactive for chat, unattended for a message)")
 	spec := flags.String("spec", "", "loop over the named spec in .local/specs")
-	iterations := flags.Int("iterations", loop.DefaultLimit, "most iterations a -spec run makes")
+	iterations := flags.Int("iterations", loop.DefaultLimit, "most iterations a -spec run, or each -auto spec, makes")
+	auto := flags.Bool("auto", false, "run eligible specs one after another until none is left")
+	dryRun := flags.Bool("dry-run", false, "with -auto, show the order and the specs skipped, and start nothing")
 	list := flags.Bool("specs", false, "list the specs in .local/specs with their state and tasks done")
 	flags.Usage = func() {
 		_, _ = fmt.Fprintln(flags.Output(), synopsis)
@@ -95,17 +105,25 @@ func run(args []string) error {
 	trailingSpec := !literal && len(rest) > 1 && slices.ContainsFunc(rest[1:], isSpecFlag)
 	switch {
 	case trailingSpec:
-		return usageError(flags, "-spec and -specs go before any message, or after -- to be part of it")
-	case *list && (len(rest) > 0 || given["mode"] || given["spec"] || given["iterations"]):
+		return usageError(flags, "-spec, -specs, -auto and -dry-run go before any message, or after -- to be part of it")
+	case *list && (len(rest) > 0 || given["mode"] || given["spec"] || given["iterations"] || given["auto"] || given["dry-run"]):
 		return usageError(flags, "-specs takes no message, command or other flag")
 	case *list:
 		return listSpecs(os.Stdout, dir)
 	case given["spec"] && (len(rest) > 0 || given["mode"]):
 		return usageError(flags, "-spec takes no message, command or -mode")
-	case given["iterations"] && !given["spec"]:
-		return usageError(flags, "-iterations applies only with -spec")
+	case *auto && (len(rest) > 0 || given["mode"] || given["spec"]):
+		return usageError(flags, "-auto takes no message, command, -spec or -mode")
+	case *dryRun && !*auto:
+		return usageError(flags, "-dry-run applies only with -auto")
+	case given["iterations"] && !given["spec"] && !*auto:
+		return usageError(flags, "-iterations applies only with -spec or -auto")
 	case *iterations < 1:
 		return usageError(flags, "-iterations must be at least 1")
+	case *dryRun:
+		return planAuto(os.Stdout, dir)
+	case *auto:
+		return runAuto(ctx, os.Stdout, dir, *iterations)
 	case given["spec"]:
 		return runSpec(ctx, os.Stdout, dir, *spec, *iterations)
 	}
@@ -126,7 +144,7 @@ func run(args []string) error {
 
 func isSpecFlag(arg string) bool {
 	name, _, _ := strings.Cut(arg, "=")
-	return slices.Contains([]string{"-spec", "--spec", "-specs", "--specs"}, name)
+	return slices.Contains([]string{"-spec", "--spec", "-specs", "--specs", "-auto", "--auto", "-dry-run", "--dry-run"}, name)
 }
 
 func usageError(flags *flag.FlagSet, message string) error {
