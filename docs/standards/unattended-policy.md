@@ -20,7 +20,10 @@ Everything in the [safety baseline](safety-baseline.md), and:
   `.git/hooks` and `.git/config`, and removal of a directory holding them.
 - Shell commands whose effect cannot be read from the text: unparseable input, a
   command name or write target built from a variable, `eval`, a shell reading its
-  program from a pipe, `sudo`.
+  program from a pipe, `sudo`. The exception is a redirection through variables
+  assigned plain literals earlier in the same command, or looping over them
+  (`out=.local/x; make > $out`): every path it may write is checked. Anything
+  `internal/policy/variables.go` does not model leaves the target unknown.
 - Sub-agents starting sub-agents, isolated (worktree or remote) sub-agents, and
   questions to the user.
 - Any tool the adapter does not list, including every MCP tool.

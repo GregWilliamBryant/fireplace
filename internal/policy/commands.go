@@ -112,7 +112,7 @@ func (s *shell) wrapper(name, valued string, args []word, at dirs) (succeeded, a
 	inner := slices.Clone(args[i:])
 	if name == "xargs" {
 		// Further arguments arrive on standard input and cannot be known.
-		inner = append(inner, word{text: "(from xargs)"})
+		inner = append(inner, word{text: fromXargs})
 	}
 	succeeded, after = s.run(inner, true, at)
 	if name == "command" || name == "builtin" {
