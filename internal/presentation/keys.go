@@ -7,22 +7,13 @@ import (
 )
 
 func (m model) onKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if f, handled := m.navigate(key); handled {
+		m.feed = f
+		return m, nil
+	}
 	switch key.String() {
-	case "ctrl+c":
+	case "ctrl+c", "esc":
 		return m, tea.Quit
-	case "esc":
-		if m.cursor != following {
-			return m.resume(), nil
-		}
-		return m, tea.Quit
-	case "end":
-		return m.resume(), nil
-	case "up":
-		return m.move(-1), nil
-	case "down":
-		return m.move(1), nil
-	case "ctrl+d":
-		return m.toggleRaw(), nil
 	case "enter":
 		return m.onEnter()
 	}
@@ -41,57 +32,7 @@ func (m model) onEnter() (tea.Model, tea.Cmd) {
 		return m.submit(text)
 	case m.interactive && text != "":
 		return m, nil
-	case m.cursor != following:
-		return m.toggleExpanded(), nil
 	}
+	m.feed = m.toggleExpanded()
 	return m, nil
-}
-
-func (m model) move(delta int) model {
-	count := len(m.timeline.Activities)
-	if count == 0 {
-		return m
-	}
-	if m.cursor == following {
-		if delta > 0 {
-			return m
-		}
-		m.cursor, m.seen = count-1, count
-		m.offset = m.tailOffset()
-		return m.follow()
-	}
-	m.cursor += delta
-	switch {
-	case m.cursor >= count:
-		return m.resume()
-	case m.cursor < 0:
-		m.cursor = 0
-	}
-	return m.follow()
-}
-
-func (m model) resume() model {
-	m.cursor = following
-	return m
-}
-
-func (m model) toggleExpanded() model {
-	id := m.timeline.Activities[m.cursor].ID
-	m.expanded[id] = !m.expanded[id]
-	if !m.expanded[id] {
-		delete(m.raw, id)
-	}
-	return m.follow()
-}
-
-func (m model) toggleRaw() model {
-	if m.cursor == following {
-		return m
-	}
-	id := m.timeline.Activities[m.cursor].ID
-	m.raw[id] = !m.raw[id]
-	if m.raw[id] {
-		m.expanded[id] = true
-	}
-	return m.follow()
 }

@@ -7,7 +7,6 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"fireplace/internal/event"
 	"fireplace/internal/loop"
 )
 
@@ -22,18 +21,16 @@ func Plain(s string) string {
 	}, oneLine(s))
 }
 
-// Denial is a refused tool call as one line of output.
-func Denial(d event.Denied) string {
-	return brick.fail().Bold(true).Render("⛔ DANGER · " + Plain(fmt.Sprintf("denied %s %s: %s", d.Tool, d.Target, d.Reason)))
-}
-
 // Disagreement is where a report and spec.md differed, as one line of output.
 func Disagreement(r loop.Record) string {
-	return warnStyle.Render(Plain(fmt.Sprintf("iteration %d · spec.md is taken over the report: %s", r.Iteration, r.Disagreement)))
+	return warnStyle.Render(disagreementText(r))
 }
 
-// Iteration is how one iteration of a loop ended, as one line of output.
-func Iteration(r loop.Record) string {
+func disagreementText(r loop.Record) string {
+	return Plain(fmt.Sprintf("iteration %d · spec.md is taken over the report: %s", r.Iteration, r.Disagreement))
+}
+
+func iterationText(r loop.Record) string {
 	parts := []string{fmt.Sprintf("iteration %d", r.Iteration), string(r.Outcome)}
 	// The task is the one spec.md bears out, whatever the report named.
 	for _, s := range []string{r.Worked, r.Summary, r.Error} {
@@ -42,6 +39,11 @@ func Iteration(r loop.Record) string {
 		}
 	}
 	parts = append(parts, elapsed(r.Ended.Sub(r.Started)))
+	return strings.Join(parts, " · ")
+}
+
+// Iteration is how one iteration of a loop ended, as one line of output.
+func Iteration(r loop.Record) string {
 	style := lipgloss.NewStyle()
 	switch r.Outcome {
 	case loop.Failed:
@@ -49,5 +51,5 @@ func Iteration(r loop.Record) string {
 	case loop.Unknown, loop.Interrupted, loop.NeedsDirection:
 		style = warnStyle
 	}
-	return style.Render(strings.Join(parts, " · "))
+	return style.Render(iterationText(r))
 }

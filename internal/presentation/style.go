@@ -79,6 +79,11 @@ func skinOf(a activity.Activity) skin {
 			return brick
 		}
 		return honey
+	case activity.Boundary:
+		if a.Failed {
+			return brick
+		}
+		return caramel
 	}
 	if a.Failing() {
 		return brick
