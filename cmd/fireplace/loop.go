@@ -107,6 +107,9 @@ func deliverer(out io.Writer, dir, flag string, limit int) (func(context.Context
 	if err != nil {
 		return nil, err
 	}
+	if err := cfg.PRs.Validate(); err != nil {
+		return nil, err
+	}
 	// The loop report replaces the configured summary schema: fp has to be able
 	// to read what comes back.
 	cfg.Schema = loop.Schema()

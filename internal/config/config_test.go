@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func isolate(t *testing.T) (repo, sub string) {
@@ -100,5 +101,65 @@ func TestSaveWritesAtomicallyToLocalPath(t *testing.T) {
 	}
 	if c, err := Load(sub); err != nil || c.Path != "/bin/claude" {
 		t.Fatalf("got %+v, %v", c, err)
+	}
+}
+
+func TestPRsDefaultsOverlayAndValidation(t *testing.T) {
+	repo, sub := isolate(t)
+	local := filepath.Join(repo, ".local/tools/"+toolName+"/config-local.json")
+	c, err := Load(sub)
+	if err != nil || c.PRs.Validate() != nil || *c.PRs.MaxOpen != 3 || c.PRs.Hold.End != "17:30" || c.PRs.Size.Limit() != 220 {
+		t.Fatalf("defaults: %+v, %v", c.PRs, err)
+	}
+	shared, _ := sharedPath()
+	write(t, shared, `{"prs":{"maxOpen":5,"size":{"max":300}}}`)
+	write(t, local, `{"prs":{"hold":{"start":"08:00"},"size":{"target":50}}}`)
+	c, err = Load(sub)
+	if err != nil || c.PRs.Validate() != nil || *c.PRs.MaxOpen != 5 || c.PRs.Size.Max != 300 ||
+		c.PRs.Size.Target != 50 || c.PRs.Hold.Start != "08:00" || c.PRs.Hold.End != "17:30" {
+		t.Fatalf("overlay: %+v, %v", c.PRs, err)
+	}
+	write(t, local, `{"prs":{"hold":null,"maxOpen":null}}`)
+	if c, err = Load(sub); err != nil || c.PRs.Hold != nil || c.PRs.MaxOpen != nil || c.PRs.Validate() != nil {
+		t.Fatalf("disabled: %+v, %v", c.PRs, err)
+	}
+	for body, want := range map[string]string{
+		`{"prs":{"size":{"max":-1}}}`:          "prs.size.max",
+		`{"prs":{"size":{"tolerance":-5}}}`:    "prs.size.tolerance",
+		`{"prs":{"hold":{"start":"18:00"}}}`:   "prs.hold",
+		`{"prs":{"hold":{"days":["funday"]}}}`: "prs.hold.days",
+		`{"prs":{"maxOpen":0}}`:                "prs.maxOpen",
+		`{"prs":{"size":{"target":500}}}`:      "prs.size.target",
+		`{"prs":{"hold":{"start":"9am"}}}`:     "prs.hold.start",
+	} {
+		write(t, local, body)
+		c, err := Load(sub)
+		if err == nil {
+			err = c.PRs.Validate()
+		}
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want mention of %s", body, err, want)
+		}
+	}
+	write(t, local, `{"prs":{"bogus":1}}`)
+	if _, err := Load(sub); err == nil || !strings.Contains(err.Error(), "bogus") {
+		t.Errorf("unknown key: %v", err)
+	}
+}
+
+func TestHoldActive(t *testing.T) {
+	h := DefaultPRs().Hold
+	at := func(s string) time.Time { v, _ := time.ParseInLocation("2006-01-02 15:04", s, time.UTC); return v }
+	if end, on := h.Active(at("2026-12-23 10:00")); !on || end != at("2026-12-23 17:30") {
+		t.Errorf("inside: %v %v", end, on)
+	}
+	for _, s := range []string{"2026-12-23 08:59", "2026-12-23 17:30"} {
+		if _, on := h.Active(at(s)); on {
+			t.Errorf("%s should be outside", s)
+		}
+	}
+	weekdaysOnly := Hold{Start: "09:00", End: "17:00", Days: []string{"mon", "tue", "wed", "thu", "fri"}}
+	if _, on := weekdaysOnly.Active(at("2026-12-26 10:00")); on { // Saturday
+		t.Error("Saturday should not hold")
 	}
 }
