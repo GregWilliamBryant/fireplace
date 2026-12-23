@@ -58,8 +58,8 @@ type Decision struct {
 
 func allow() Decision { return Decision{Allow: true, Reason: "allowed by policy"} }
 
-func deny(format string, args ...any) Decision {
-	return Decision{Reason: fmt.Sprintf(format, args...)}
+func deny(rule RuleID, format string, args ...any) Decision {
+	return Refuse(rule, fmt.Sprintf(format, args...))
 }
 
 // Engine is what an adapter needs from a policy.
@@ -141,7 +141,7 @@ func (p *Policy) configured(r Request) Decision {
 			if reason == "" {
 				reason = "matches " + rule.Match
 			}
-			return deny("project rule: %s", reason)
+			return deny(RuleProjectRule, "project rule: %s", reason)
 		}
 	}
 	return allow()
@@ -155,18 +155,18 @@ func (p *Policy) builtin(r Request) Decision {
 		return p.write(r)
 	case Run:
 		if strings.TrimSpace(r.Command) == "" {
-			return deny("no command to evaluate")
+			return deny(RuleCommandMissing, "no command to evaluate")
 		}
 		return p.command(r, true)
 	case Delegate:
 		if r.Subagent {
-			return deny("sub-agents may not start further sub-agents; do the work directly")
+			return deny(RuleSubagentNested, "sub-agents may not start further sub-agents; do the work directly")
 		}
 		return allow()
 	case Ask:
-		return deny("this run is unattended and nobody can answer; decide, record the question in the spec workspace and continue")
+		return deny(RuleQuestionUnattended, "this run is unattended and nobody can answer; decide, record the question in the spec workspace and continue")
 	}
-	return deny("fp has no rule for the tool %q, so it is not available unattended", r.Tool)
+	return deny(RuleToolUnknown, "fp has no rule for the tool %q, so it is not available unattended", r.Tool)
 }
 
 // relative is the subject rules are matched against: paths inside the repository

@@ -59,7 +59,7 @@ type shell struct {
 
 func (p *Policy) command(r Request, confine bool) Decision {
 	if len(r.Command) > maxLength {
-		return deny("the command is too long to check; put it in a script file")
+		return deny(RuleCommandTooLong, "the command is too long to check; put it in a script file")
 	}
 	s := &shell{policy: p, confine: confine}
 	s.script(r.Command, dirs{p.directory(r): true})
@@ -70,16 +70,16 @@ func (p *Policy) command(r Request, confine bool) Decision {
 }
 
 // deny refuses for an unattended run only.
-func (s *shell) deny(format string, args ...any) {
+func (s *shell) deny(rule RuleID, format string, args ...any) {
 	if s.confine {
-		s.forbid(format, args...)
+		s.forbid(rule, format, args...)
 	}
 }
 
 // forbid refuses for every session.
-func (s *shell) forbid(format string, args ...any) {
+func (s *shell) forbid(rule RuleID, format string, args ...any) {
 	if s.denial == nil {
-		d := deny(format, args...)
+		d := deny(rule, format, args...)
 		s.denial = &d
 	}
 }
@@ -92,12 +92,12 @@ func (s *shell) reject(d Decision) {
 
 func (s *shell) script(source string, at dirs) {
 	if s.depth > maxNesting {
-		s.forbid("commands are nested too deeply to evaluate")
+		s.forbid(RuleNestingTooDeep, "commands are nested too deeply to evaluate")
 		return
 	}
 	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(source), "")
 	if err != nil {
-		s.forbid("the command cannot be parsed, so it cannot be checked: %v", err)
+		s.forbid(RuleParseFailure, "the command cannot be parsed, so it cannot be checked: %v", err)
 		return
 	}
 	if s.confine {
@@ -135,7 +135,7 @@ func (s *shell) statement(st *syntax.Stmt, at dirs) (succeeded, after dirs) {
 		return succeeded, after
 	case *syntax.BinaryCmd:
 		if (c.Op == syntax.Pipe || c.Op == syntax.PipeAll) && s.downloadToShell(c) {
-			s.forbid("piping a download into a shell runs code nobody has checked; save it and read it first")
+			s.forbid(RulePipeToShell, "piping a download into a shell runs code nobody has checked; save it and read it first")
 		}
 		switch c.Op {
 		case syntax.AndStmt:
@@ -356,17 +356,17 @@ func (s *shell) target(w word, at dirs, destructive bool) {
 	}
 	if !w.known || w.text == "" {
 		if w.text == fromXargs {
-			s.deny("xargs would write to files named by its input, which cannot be checked; list the files first, then run the command without xargs, naming them")
+			s.deny(RuleXargsWrite, "xargs would write to files named by its input, which cannot be checked; list the files first, then run the command without xargs, naming them")
 		} else if w.source != "" {
-			s.deny("cannot tell where this command writes: the value of %s is not known until it runs; use a literal path", w.source)
+			s.deny(RuleWriteTargetVariable, "cannot tell where this command writes: the value of %s is not known until it runs; use a literal path", w.source)
 		} else {
-			s.deny("cannot tell where this command writes (%q); use a literal path", w.text)
+			s.deny(RuleWriteTargetUnknown, "cannot tell where this command writes (%q); use a literal path", w.text)
 		}
 		return
 	}
 	for dir := range at {
 		if dir == "" && !filepath.IsAbs(w.text) && !strings.HasPrefix(w.text, "~") {
-			s.deny("cannot tell which directory %q is relative to; use a path from the repository root", w.text)
+			s.deny(RuleDirectoryUnknown, "cannot tell which directory %q is relative to; use a path from the repository root", w.text)
 			return
 		}
 		names := []string{w.text}
@@ -377,7 +377,7 @@ func (s *shell) target(w word, at dirs, destructive bool) {
 			resolved := s.policy.absolute(name, dir)
 			s.reject(s.policy.writable(resolved, name))
 			if rel, ok := s.policy.within(resolved); ok && destructive && s.policy.holdsProtected(rel) {
-				s.deny("%s contains files that govern this run; name the files to change instead", name)
+				s.deny(RuleGoverningFiles, "%s contains files that govern this run; name the files to change instead", name)
 			}
 		}
 	}
@@ -423,7 +423,7 @@ func (s *shell) call(c *syntax.CallExpr, redirects []*syntax.Redirect, at dirs) 
 			switch r.Op {
 			case syntax.RdrIn:
 				if s.word(r.Word).downloaded {
-					s.forbid(unseenDownload)
+					s.forbid(RuleUnseenDownload, unseenDownload)
 				}
 			case syntax.WordHdoc:
 				s.input(s.word(r.Word), at)
@@ -456,7 +456,7 @@ func readsProgramFromInput(words []word) bool {
 // Parts only the outer shell could fill in are left unidentified.
 func (s *shell) input(program word, at dirs) {
 	if program.downloaded {
-		s.forbid(unseenDownload)
+		s.forbid(RuleUnseenDownload, unseenDownload)
 	}
 	s.depth++
 	s.script(program.text, at)

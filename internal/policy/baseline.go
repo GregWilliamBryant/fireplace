@@ -92,7 +92,7 @@ func (p *Policy) secret(target, named string) Decision {
 	for _, c := range Credentials {
 		held := strings.ToLower(filepath.ToSlash(resolve(filepath.Join(p.home, c.Path))))
 		if name == held || strings.HasPrefix(name, held+"/") {
-			return deny("%s holds credentials (~/%s), which an agent may not read or change", named, c.Path)
+			return deny(RuleCredentialAccess, "%s holds credentials (~/%s), which an agent may not read or change", named, c.Path)
 		}
 	}
 	return allow()
@@ -102,13 +102,13 @@ func (p *Policy) secret(target, named string) Decision {
 func (s *shell) forbidden(name string, args []word, at dirs) {
 	switch {
 	case name == "sudo" || name == "doas":
-		s.forbid("%s is not available to an agent", name)
+		s.forbid(RulePrivilege, "%s is not available to an agent", name)
 	case name == "mkfs" || strings.HasPrefix(name, "mkfs."):
-		s.forbid("%s formats a file system", name)
+		s.forbid(RuleDiskFormat, "%s formats a file system", name)
 	case name == "dd":
 		for _, a := range args {
 			if to, ok := strings.CutPrefix(a.text, "of="); ok && strings.HasPrefix(to, "/dev/") && !slices.Contains(devices, to) {
-				s.forbid("dd would overwrite the device %s", to)
+				s.forbid(RuleDiskOverwrite, "dd would overwrite the device %s", to)
 			}
 		}
 	case name == "rm":
@@ -211,7 +211,7 @@ func (s *shell) deletion(targets []word, at dirs) {
 			}
 			for _, name := range s.policy.removed(text, dir) {
 				if why := s.policy.vital(name); why != "" {
-					s.forbid("deleting %s recursively would destroy %s", w.text, why)
+					s.forbid(RuleRecursiveDelete, "deleting %s recursively would destroy %s", w.text, why)
 					return
 				}
 			}
@@ -333,7 +333,7 @@ func (s *shell) forbiddenGit(args []word, at dirs) {
 	switch sub {
 	case "reset":
 		if hasFlag(rest, 0, "--hard") {
-			s.forbid("git reset --hard discards uncommitted work; use git stash or a new branch")
+			s.forbid(RuleGitResetHard, "git reset --hard discards uncommitted work; use git stash or a new branch")
 		}
 	case "switch", "checkout":
 		// Remember where a later push in the same command would push from.
@@ -351,9 +351,9 @@ func (s *shell) forbiddenGit(args []word, at dirs) {
 func (s *shell) push(args []word, at dirs) {
 	switch {
 	case hasFlag(args, 'f', "--force"):
-		s.forbid("force pushing rewrites shared history")
+		s.forbid(RuleGitForcePush, "force pushing rewrites shared history")
 	case hasFlag(args, 0, "--all"), hasFlag(args, 0, "--mirror"), hasFlag(args, 0, "--branches"):
-		s.forbid("this pushes every branch, including %s", strings.Join(ProtectedBranches, " and "))
+		s.forbid(RuleGitPushAll, "this pushes every branch, including %s", strings.Join(ProtectedBranches, " and "))
 	}
 	operands := operandsOf(args, "-o --push-option --receive-pack --exec --repo")
 	if _, named := optionValue(args, "--repo"); !named && len(operands) > 0 {
@@ -367,12 +367,12 @@ func (s *shell) push(args []word, at dirs) {
 	}
 	for _, ref := range operands {
 		if !ref.known {
-			s.deny("cannot tell which branch %q pushes to; name it literally", ref.text)
+			s.deny(RuleGitPushTargetUnknown, "cannot tell which branch %q pushes to; name it literally", ref.text)
 			continue
 		}
 		text, forced := strings.CutPrefix(ref.text, "+")
 		if forced {
-			s.forbid("force pushing rewrites shared history")
+			s.forbid(RuleGitForcePush, "force pushing rewrites shared history")
 		}
 		source, destination, mapped := strings.Cut(text, ":")
 		if !mapped {
@@ -382,7 +382,7 @@ func (s *shell) push(args []word, at dirs) {
 		case destination == "HEAD" || destination == "@":
 			s.pushCurrent(at)
 		case mapped && destination == "" && source == "", strings.Contains(destination, "*"):
-			s.forbid("%s can push to %s", ref.text, strings.Join(ProtectedBranches, " or "))
+			s.forbid(RuleGitPushProtected, "%s can push to %s", ref.text, strings.Join(ProtectedBranches, " or "))
 		default:
 			s.pushTo(destination)
 		}
@@ -392,7 +392,7 @@ func (s *shell) push(args []word, at dirs) {
 func (s *shell) pushTo(branch string) {
 	name := strings.TrimPrefix(strings.TrimPrefix(branch, "refs/"), "heads/")
 	if slices.Contains(ProtectedBranches, name) {
-		s.forbid("pushing to %s is not allowed; push another branch and open a pull request", name)
+		s.forbid(RuleGitPushProtected, "pushing to %s is not allowed; push another branch and open a pull request", name)
 	}
 }
 
@@ -469,7 +469,7 @@ func (s *shell) runsDownload(name string, args []word) {
 		programs = programs[:min(1, len(programs))]
 	}
 	if slices.ContainsFunc(programs, func(w word) bool { return w.downloaded }) {
-		s.forbid(unseenDownload)
+		s.forbid(RuleUnseenDownload, unseenDownload)
 	}
 }
 
@@ -497,6 +497,6 @@ func baseName(command string) string { return filepath.Base(filepath.ToSlash(com
 func (s *shell) forbiddenGH(args []word) {
 	operands := operandsOf(args, "-R --repo --hostname")
 	if len(operands) >= 2 && operands[0].text == "pr" && operands[1].text == "create" {
-		s.deny("gh pr create is not available to an unattended run; queue the branch with `fp -prs -queue -title <title> -spec <name>` and fp raises it when its rules allow")
+		s.deny(RulePullRequestCreate, "gh pr create is not available to an unattended run; queue the branch with `fp -prs -queue -title <title> -spec <name>` and fp raises it when its rules allow")
 	}
 }

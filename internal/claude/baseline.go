@@ -56,7 +56,7 @@ func Hook(in io.Reader, out io.Writer) error {
 
 func judge(in io.Reader) (d policy.Decision) {
 	refuse := func(err any) policy.Decision {
-		return policy.Decision{Reason: fmt.Sprintf("the call cannot be checked: %v", err)}
+		return policy.Refuse(policy.RuleHookUnchecked, fmt.Sprintf("the call cannot be checked: %v", err))
 	}
 	defer func() {
 		if failure := recover(); failure != nil {

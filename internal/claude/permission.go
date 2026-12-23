@@ -133,17 +133,17 @@ func (g *gate) decide(tool string, input json.RawMessage, id, agent string, pars
 	}
 	defer func() {
 		if failure := recover(); failure != nil {
-			d = policy.Decision{Reason: fmt.Sprintf("the policy could not evaluate the request: %v", failure)}
+			d = policy.Refuse(policy.RuleEvaluationFailed, fmt.Sprintf("the policy could not evaluate the request: %v", failure))
 		}
 		if logErr := g.record(id, r, d); logErr != nil && d.Allow {
-			d = policy.Decision{Reason: "the decision cannot be logged: " + logErr.Error()}
+			d = policy.Refuse(policy.RuleRecordFailed, "the decision cannot be logged: "+logErr.Error())
 		}
 		if !d.Allow {
 			denied = &event.Denied{ID: id, Tool: tool, Target: policy.Summary(r.Subject()), Reason: d.Reason}
 		}
 	}()
 	if err != nil || tool == "" {
-		return policy.Decision{Reason: "the permission request cannot be parsed"}, nil
+		return policy.Refuse(policy.RuleRequestUnparsed, "the permission request cannot be parsed"), nil
 	}
 	return g.engine.Decide(r), nil
 }
