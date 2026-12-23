@@ -47,7 +47,7 @@ func TestLoopRefusesArgsThatReplaceItsOwn(t *testing.T) {
 	for _, arg := range []string{"--append-system-prompt", "--append-system-prompt-file=x", "--json-schema", "--resume"} {
 		cfg := config.Default("claude")
 		cfg.Args = []string{arg}
-		_, err := Iterate(context.Background(), cfg, "", t.TempDir(), "", nil)
+		_, err := Iterate(context.Background(), cfg, "", t.TempDir(), "", nil, nil)
 		name, _, _ := strings.Cut(arg, "=")
 		if err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: %v", arg, err)

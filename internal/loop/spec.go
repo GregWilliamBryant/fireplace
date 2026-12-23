@@ -168,6 +168,15 @@ func specNames(list string) []string {
 	return names
 }
 
+// ActiveTask is the task the spec shows as underway now, or empty.
+func (s Spec) ActiveTask() string {
+	doc, err := s.Read()
+	if err != nil {
+		return ""
+	}
+	return doc.active("")
+}
+
 // Progress counts the tasks marked done, out of all that are listed.
 func (d Document) Progress() (done, total int) {
 	for _, t := range d.Tasks {
