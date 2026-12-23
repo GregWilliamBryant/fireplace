@@ -199,7 +199,7 @@ func prepare(t *testing.T, script string, limit int) *run {
 				}
 			})
 		}),
-		Ended: func(record loop.Record) { r.ended = append(r.ended, record) },
+		Ended: func(record loop.Record, _ loop.Status) { r.ended = append(r.ended, record) },
 	}
 	return r
 }

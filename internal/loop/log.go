@@ -20,6 +20,10 @@ type Record struct {
 	Reason    string    `json:"reason,omitempty"`
 	Error     string    `json:"error,omitempty"`
 	State     string    `json:"state"` // the spec's state afterwards
+	// Worked is the task the iteration counts against, decided by spec.md;
+	// Task is what the report named.
+	Worked       string `json:"worked,omitempty"`
+	Disagreement string `json:"disagreement,omitempty"`
 }
 
 // The policy stops an agent writing here, so it cannot rewrite the log or
