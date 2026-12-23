@@ -19,10 +19,11 @@ type Config struct {
 	// PermissionMode and Deny govern unattended runs only.
 	PermissionMode string        `json:"permission_mode,omitempty"`
 	Deny           []policy.Rule `json:"deny,omitempty"`
+	PRs            PRs           `json:"prs"`
 }
 
 func Default(claudePath string) Config {
-	return Config{Path: claudePath, Args: []string{}, Schema: json.RawMessage(defaultSchema)}
+	return Config{Path: claudePath, Args: []string{}, Schema: json.RawMessage(defaultSchema), PRs: DefaultPRs()}
 }
 
 func (c Config) Structured() bool { return len(c.Schema) > 0 }
