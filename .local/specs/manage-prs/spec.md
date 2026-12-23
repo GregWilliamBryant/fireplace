@@ -150,7 +150,7 @@ As of 2026-12-23; verify against the code.
 - [X] T1 — Establish how an iteration hands a finished branch to `fp` for queueing (command, branch and title conventions, stack bases), and what happens to the stack when entries wait, recorded as an [outcome](./outcomes/handoff.md).
 - [X] T2 — `prs` configuration with defaults and validation, loaded from shared and local config.
 - [X] T3 — Queue and state file: atomic writes, versioning, concurrent evaluators, and GitHub as authority for open and merged pull requests.
-- [ ] T4 — Hold window and open-limit rules with a controllable clock and `gh` stub, covering undeterminable input.
+- [X] T4 — Hold window and open-limit rules with a controllable clock and `gh` stub, covering undeterminable input.
 - [ ] T5 — Size measurement and the split of an oversized branch into two functional pull requests, including the case where it cannot be split.
 - [ ] T6 — Raising from the queue in stack order, and when evaluation runs (iteration end, `fp -prs -raise`).
 - [ ] T7 — Iteration prompt carries the limits and branch size, tells iterations to queue through `fp`, and records overruns; the policy denies `gh pr create` with a pointer.
