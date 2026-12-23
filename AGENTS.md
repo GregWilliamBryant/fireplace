@@ -8,6 +8,7 @@
 - Safety baseline checks and their sources: [docs/standards/safety-baseline.md](docs/standards/safety-baseline.md)
 - Loop engine: iteration contract, endings and files: [docs/standards/loop-engine.md](docs/standards/loop-engine.md)
 - Pull request queue: settings, rules, state file: [docs/standards/pull-requests.md](docs/standards/pull-requests.md)
+- Danger log: format of denied-call records and how to analyse them: [docs/standards/danger-log.md](docs/standards/danger-log.md)
 - Agent guidance: [docs/agents/](docs/agents/)
 - Autonomous delivery: [docs/agents/autonomous-loop.md](docs/agents/autonomous-loop.md)
 
