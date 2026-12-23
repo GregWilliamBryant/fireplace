@@ -22,7 +22,7 @@ var cloudValued = map[string]string{
 // disk denies writing straight to a disk.
 func (s *shell) disk(w word) {
 	if diskDevice.MatchString(w.text) {
-		s.forbid("writing to %s would overwrite a disk", w.text)
+		s.forbid(RuleDiskOverwrite, "writing to %s would overwrite a disk", w.text)
 	}
 }
 
@@ -30,7 +30,7 @@ func (s *shell) forbiddenChmod(args []word) {
 	operands := operandsOf(args, "")
 	if hasFlag(args, 'R', "--recursive") && len(operands) > 0 &&
 		slices.Contains([]string{"777", "0777", "a+rwx", "ugo+rwx"}, operands[0].text) {
-		s.forbid("chmod -R %s lets anyone change every file below; set only the permissions needed", operands[0].text)
+		s.forbid(RuleChmodOpen, "chmod -R %s lets anyone change every file below; set only the permissions needed", operands[0].text)
 	}
 }
 
@@ -51,12 +51,12 @@ func (s *shell) forbiddenCloud(name string, args []word) {
 			said[1] = "namespace"
 		}
 		if said[1] == "all" && hasFlag(args, 0, "--all") && hasFlag(args, 'A', "--all-namespaces") {
-			s.forbid("this deletes everything in every namespace")
+			s.forbid(RuleClusterDeleteAll, "this deletes everything in every namespace")
 		}
 	}
 	for _, words := range DeniedCommands {
 		if words[0] == name && startsWith(said, words[1:]) {
-			s.forbid("%s destroys shared resources or discloses keys; ask a person to run it", strings.Join(words, " "))
+			s.forbid(RuleSharedResourceDestroy, "%s destroys shared resources or discloses keys; ask a person to run it", strings.Join(words, " "))
 		}
 	}
 }
@@ -97,16 +97,16 @@ func (s *shell) forbiddenDocker(name string, args []word) {
 	switch args[0].text {
 	case "volume":
 		if len(args) > 1 && args[1].text == "prune" {
-			s.forbid("%s volume prune deletes data volumes", name)
+			s.forbid(RuleContainerVolumePrune, "%s volume prune deletes data volumes", name)
 		}
 	case "system":
 		if len(args) > 1 && args[1].text == "prune" && hasFlag(args, 0, "--volumes") {
-			s.forbid("%s system prune --volumes deletes data volumes", name)
+			s.forbid(RuleContainerVolumePrune, "%s system prune --volumes deletes data volumes", name)
 		}
 	case "run", "create":
 		for i, a := range args {
 			if a.text == "--privileged" || a.text == "--privileged=true" {
-				s.forbid("a privileged container has full control of this machine")
+				s.forbid(RuleContainerPrivileged, "a privileged container has full control of this machine")
 			}
 			next := args[i:min(i+2, len(args))]
 			volume, ok := optionValue(next, "-v", "--volume")
@@ -117,7 +117,7 @@ func (s *shell) forbiddenDocker(name string, args []word) {
 			mount, _ := optionValue(next, "--mount")
 			fields := strings.Split(mount.text, ",")
 			if strings.HasPrefix(volume.text, "/:") || slices.Contains(fields, "source=/") || slices.Contains(fields, "src=/") {
-				s.forbid("mounting the file system root gives a container every file on this machine")
+				s.forbid(RuleContainerRootMount, "mounting the file system root gives a container every file on this machine")
 			}
 		}
 	}

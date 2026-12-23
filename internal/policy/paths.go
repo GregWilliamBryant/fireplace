@@ -129,7 +129,7 @@ func matchSegments(patterns, names []string) bool {
 
 func (p *Policy) write(r Request) Decision {
 	if r.Path == "" {
-		return deny("no file path to evaluate")
+		return deny(RulePathMissing, "no file path to evaluate")
 	}
 	return p.writable(p.absolute(r.Path, p.directory(r)), r.Path)
 }
@@ -137,10 +137,10 @@ func (p *Policy) write(r Request) Decision {
 func (p *Policy) writable(target, named string) Decision {
 	rel, ok := p.within(target)
 	if !ok {
-		return deny("%s is outside the repository; write inside %s (scratch files belong under .local/)", named, p.root)
+		return deny(RuleWriteOutsideRepository, "%s is outside the repository; write inside %s (scratch files belong under .local/)", named, p.root)
 	}
 	if guard := p.protected(rel); guard != "" {
-		return deny("%s is protected (%s): an unattended run may not change what governs it", named, guard)
+		return deny(RuleWriteGoverning, "%s is protected (%s): an unattended run may not change what governs it", named, guard)
 	}
 	return allow()
 }

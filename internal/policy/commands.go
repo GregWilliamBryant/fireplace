@@ -29,7 +29,7 @@ var gitReaders = []string{"log", "diff", "show", "status", "add", "commit", "bla
 // redirected into it.
 func (s *shell) run(words []word, standalone bool, at dirs) (succeeded, after dirs) {
 	if !words[0].known || words[0].glob {
-		s.deny("cannot tell which command %q runs; write its name literally", words[0].text)
+		s.deny(RuleCommandUnresolved, "cannot tell which command %q runs; write its name literally", words[0].text)
 		return at, at
 	}
 	name := strings.TrimSuffix(path.Base(filepath.ToSlash(words[0].text)), ".exe")
@@ -47,10 +47,10 @@ func (s *shell) run(words []word, standalone bool, at dirs) (succeeded, after di
 	case name == "popd":
 		return dirs{"": true}, dirs{"": true}
 	case name == "sudo" || name == "doas" || name == "su":
-		s.deny("%s is not available to an unattended run", name)
+		s.deny(RuleCommandUnavailable, "%s is not available to an unattended run", name)
 		s.wrapper(name, "-u -g -h -p -C -D -r -t -U", args, at)
 	case name == "eval":
-		s.deny("eval runs text that cannot be checked; run the command directly")
+		s.deny(RuleEvalUnchecked, "eval runs text that cannot be checked; run the command directly")
 		s.evaluate(args, at)
 	case slices.Contains(shells, name):
 		s.subshell(name, args, standalone, at)
@@ -73,7 +73,7 @@ func (s *shell) mention(name string, args []word) {
 		text := strings.ToLower(filepath.ToSlash(a.text))
 		for _, m := range s.policy.mentions {
 			if strings.Contains(text, m) {
-				s.deny("%s mentions %s, which an unattended run may only read (with cat, grep, ls or git)", name, m)
+				s.deny(RuleGovernedMention, "%s mentions %s, which an unattended run may only read (with cat, grep, ls or git)", name, m)
 				return
 			}
 		}
@@ -106,7 +106,7 @@ func (s *shell) wrapper(name, valued string, args []word, at dirs) (succeeded, a
 		return at, at
 	}
 	if (name == "env" || name == "xargs") && (hasFlag(args[:i], 'C', "--chdir") || hasFlag(args[:i], 'S', "--split-string")) {
-		s.deny("%s with this option cannot be checked; run the command directly", name)
+		s.deny(RuleOptionUnchecked, "%s with this option cannot be checked; run the command directly", name)
 		return at, at
 	}
 	inner := slices.Clone(args[i:])
@@ -141,7 +141,7 @@ func (s *shell) subshell(name string, args []word, standalone bool, at dirs) {
 	for i, a := range args {
 		if a.text != "--" && strings.HasPrefix(a.text, "-") && !strings.HasPrefix(a.text, "--") && strings.Contains(a.text, "c") {
 			if i+1 >= len(args) || !args[i+1].known {
-				s.deny("the program given to %s -c cannot be checked; run the commands directly", name)
+				s.deny(RuleInlineProgramUnchecked, "the program given to %s -c cannot be checked; run the commands directly", name)
 				return
 			}
 			s.depth++
@@ -151,7 +151,7 @@ func (s *shell) subshell(name string, args []word, standalone bool, at dirs) {
 		}
 	}
 	if len(operandsOf(args, "-o -O")) == 0 && !hasFlag(args, 0, "--version") || !standalone && hasFlag(args, 's', "") {
-		s.deny("%s reading its program from input cannot be checked; run the commands directly", name)
+		s.deny(RuleStdinProgramUnchecked, "%s reading its program from input cannot be checked; run the commands directly", name)
 	}
 }
 
@@ -291,7 +291,7 @@ func (s *shell) find(args []word, at dirs) {
 				inner = append(inner, b)
 			}
 			if len(inner) > maxWords {
-				s.deny("find -exec builds too many arguments to check")
+				s.deny(RuleFindExecUnchecked, "find -exec builds too many arguments to check")
 			} else if len(inner) > 0 {
 				s.run(inner, true, at)
 			}
@@ -321,9 +321,9 @@ func (s *shell) git(all []word, at dirs) {
 			switch {
 			case reading:
 			case a.text == "--global" || a.text == "--system":
-				s.deny("git config %s writes outside the repository", a.text)
+				s.deny(RuleGitConfigOutside, "git config %s writes outside the repository", a.text)
 			case strings.EqualFold(a.text, "core.hooksPath"):
-				s.deny("changing core.hooksPath changes what governs this run")
+				s.deny(RuleGitHooksPath, "changing core.hooksPath changes what governs this run")
 			}
 		}
 	case "rm", "mv", "restore", "checkout":
@@ -334,7 +334,7 @@ func (s *shell) git(all []word, at dirs) {
 		}
 	case "clean":
 		if hasFlag(rest, 'x', "") || hasFlag(rest, 'X', "") {
-			s.deny("git clean -x would delete ignored files, including fp's config and logs")
+			s.deny(RuleGitCleanIgnored, "git clean -x would delete ignored files, including fp's config and logs")
 		}
 	case "clone", "init":
 		if operands := operandsOf(rest, "-b --branch --depth -o --origin"); len(operands) > 0 && (sub == "init" || len(operands) > 1) {
