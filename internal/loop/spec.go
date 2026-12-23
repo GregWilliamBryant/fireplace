@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 )
 
 var (
@@ -49,15 +50,51 @@ type Task struct {
 // element, so it cannot reach outside that folder.
 func Find(root, name string) (Spec, error) {
 	s := Spec{Root: root, Name: name}
-	if name == "" || name == "." || strings.Contains(name, "..") || strings.ContainsAny(name, `/\:`) {
+	if !validName(name) {
 		return s, fmt.Errorf("invalid spec name %q: give the name of a folder in .local/specs", name)
 	}
-	if _, err := s.Read(); errors.Is(err, fs.ErrNotExist) {
-		return s, fmt.Errorf("no spec %q: %s does not exist", name, s.Path())
-	} else if err != nil {
+	info, err := os.Stat(filepath.Join(root, ".local"))
+	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
+		return s, fmt.Errorf("no .local folder in %s: run fp from the root of a repository that has specs", root)
+	}
+	_, err = s.Read()
+	if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
 		return s, err
 	}
-	return s, nil
+	names, err := Names(root)
+	if err != nil {
+		return s, err
+	}
+	known := "there are no specs in .local/specs"
+	if len(names) > 0 {
+		known = "specs: " + strings.Join(names, ", ")
+	}
+	return s, fmt.Errorf("no spec %q: %s does not exist; %s", name, s.Path(), known)
+}
+
+// Names lists, in order, the folders in root/.local/specs that hold a spec.md.
+func Names(root string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(root, ".local", "specs"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, entry := range entries {
+		s := Spec{Root: root, Name: entry.Name()}
+		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(s.Path())))
+		if err == nil && !info.IsDir() && validName(s.Name) {
+			names = append(names, s.Name)
+		}
+	}
+	return names, nil
+}
+
+// validName reports whether name is a single path element.
+func validName(name string) bool {
+	return name != "" && name != "." && !strings.Contains(name, "..") && !strings.ContainsAny(name, `/\:`)
 }
 
 // Path is spec.md relative to the root, with forward slashes.

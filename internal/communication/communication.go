@@ -36,8 +36,9 @@ func Protocol(mode Mode, structured bool) string {
 // Governed tells an agent how to work in a run where every tool call is checked.
 func Governed() string { return read("governed") }
 
-// Loop tells an agent that it is one iteration of a loop.
-func Loop() string { return read("loop") }
+// Loop is the iteration prompt for the spec at the given path: fp's form of the
+// canonical prompt in the agentic project standards.
+func Loop(spec string) string { return strings.ReplaceAll(read("loop"), "{{spec}}", spec) }
 
 func read(name string) string {
 	data, err := texts.ReadFile("text/" + name + ".md")

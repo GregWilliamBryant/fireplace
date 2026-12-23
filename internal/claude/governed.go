@@ -82,7 +82,7 @@ func StartGoverned(ctx context.Context, cfg config.Config, appended, root string
 	if err != nil {
 		return nil, err
 	}
-	args := append(arguments(cfg, strings.TrimSpace(appended+"\n\n"+communication.Governed())),
+	args := append(arguments(cfg, strings.TrimSpace(communication.Governed()+"\n\n"+appended)),
 		"--permission-mode", mode,
 		"--permission-prompts", "host",
 		"--permission-prompt-tool", "stdio",
