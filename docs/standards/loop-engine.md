@@ -1,0 +1,45 @@
+# Loop engine
+
+`internal/loop` runs a spec as a series of iterations, each a new governed Claude
+session ([unattended policy](unattended-policy.md)). It keeps no delivery state:
+the `**State:**` line of `.local/specs/<name>/spec.md` alone says whether the
+spec is Complete, whatever a report claims.
+
+## Contract
+
+- The user turn is `loop.Request` as JSON. The instructions that go with it are
+  in `internal/communication/text/loop.md`.
+- The reply is `loop.Report`. Its JSON schema is generated from the type, passed
+  with `--json-schema`, and checked again by `fp`. Change the type, not the
+  schema; bump `loop.SchemaVersion` for an incompatible change.
+- During a loop the report schema replaces the config's `schema`. Merging the two
+  would let a user's schema clash with fields `fp` depends on.
+- Config `args` that would replace the schema or resume a session are refused.
+- `internal/loop` reaches Claude only through `loop.Agent`; `claude.Iterate` is
+  the implementation.
+
+## Endings
+
+| Ending | Cause |
+| --- | --- |
+| Complete (exit 0) | The spec's state is Complete |
+| Limit | `-iterations` sessions ran (default 50) |
+| Needs direction | A report says so, with its reason |
+| Failed | Claude could not start, exited non-zero, returned an error or gave no result |
+| Unsupported version | A report names a schema version `fp` does not know |
+| Interrupted | Ctrl-C or SIGTERM; the session is ended |
+
+A session is ended with SIGTERM and killed only if it has not exited shortly
+after: killing Claude outright leaves the commands it is running behind. Windows
+has no such signal, so there it is killed at once.
+
+A missing or invalid report is recorded as `unknown` with the reason, and the loop
+carries on.
+
+## Files
+
+Both are under `.local/tools/fireplace/`, which an unattended agent may not write.
+
+- `loop.jsonl`: one `loop.Record` per iteration.
+- `locks/<spec>.lock`: an operating-system file lock, so a crash leaves nothing to
+  clear. The file itself stays.

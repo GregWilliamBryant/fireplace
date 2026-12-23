@@ -33,6 +33,7 @@ var DeniedCommands = [][]string{
 	{"kubectl", "delete", "namespace", "kube-system"},
 	{"docker", "run", "--privileged"},
 	{"docker", "system", "prune", "-a", "--volumes"},
+	{"docker", "volume", "prune"},
 }
 
 // ProtectedBranches may not be pushed to.
