@@ -50,8 +50,8 @@ func TestUnusableFileUntouched(t *testing.T) {
 	for name, content := range map[string]string{"garbage": "{nope", "version": `{"version":99,"entries":[]}`} {
 		t.Run(name, func(t *testing.T) {
 			s := NewStore(t.TempDir())
-			os.MkdirAll(filepath.Dir(s.Path), 0o755)
-			os.WriteFile(s.Path, []byte(content), 0o644)
+			_ = os.MkdirAll(filepath.Dir(s.Path), 0o755)
+			_ = os.WriteFile(s.Path, []byte(content), 0o644)
 			ran := false
 			err := s.Update(func(*File) error { ran = true; return nil })
 			if !errors.Is(err, ErrUnusable) || ran {
@@ -66,8 +66,8 @@ func TestUnusableFileUntouched(t *testing.T) {
 
 func TestFailedUpdateLeavesFile(t *testing.T) {
 	s := NewStore(t.TempDir())
-	s.Update(func(f *File) error { return f.Queue(entry("a")) })
-	s.Update(func(f *File) error { f.Entries = nil; return errors.New("boom") })
+	_ = s.Update(func(f *File) error { return f.Queue(entry("a")) })
+	_ = s.Update(func(f *File) error { f.Entries = nil; return errors.New("boom") })
 	if f, _ := s.Load(); len(f.Entries) != 1 {
 		t.Fatalf("got %+v", f)
 	}
@@ -93,7 +93,7 @@ func TestReconcileGitHubAuthoritative(t *testing.T) {
 
 func TestConcurrentEvaluatorsRaiseOnce(t *testing.T) {
 	s := NewStore(t.TempDir())
-	s.Update(func(f *File) error { return f.Queue(entry("a")) })
+	_ = s.Update(func(f *File) error { return f.Queue(entry("a")) })
 	var mu sync.Mutex
 	raises := 0
 	var wg sync.WaitGroup

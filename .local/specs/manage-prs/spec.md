@@ -151,7 +151,7 @@ As of 2026-12-23; verify against the code.
 - [X] T2 — `prs` configuration with defaults and validation, loaded from shared and local config.
 - [X] T3 — Queue and state file: atomic writes, versioning, concurrent evaluators, and GitHub as authority for open and merged pull requests.
 - [X] T4 — Hold window and open-limit rules with a controllable clock and `gh` stub, covering undeterminable input.
-- [ ] T5 — Size measurement and the split of an oversized branch into two functional pull requests, including the case where it cannot be split.
+- [X] T5 — Size measurement and the split of an oversized branch into two functional pull requests, including the case where it cannot be split. Implemented in `internal/prs/size.go`: commit-boundary split only; `ErrNeedsModel` (single commit) is for T6 to report as a request.
 - [ ] T6 — Raising from the queue in stack order, and when evaluation runs (iteration end, `fp -prs -raise`).
 - [ ] T7 — Iteration prompt carries the limits and branch size, tells iterations to queue through `fp`, and records overruns; the policy denies `gh pr create` with a pointer.
 - [ ] T8 — Confirm or change the [recommendation](./outcomes/split-or-smaller.md) on splitting afterwards versus working in smaller steps, using what T5 and T7 show on real branches.

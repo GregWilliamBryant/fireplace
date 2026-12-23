@@ -91,7 +91,7 @@ func (f *File) Reconcile(remote map[string]Remote, now time.Time) bool {
 	for i := range f.Entries {
 		e := &f.Entries[i]
 		r, ok := remote[e.Branch]
-		if !ok || !(r.Open || r.Merged) {
+		if !ok || (!r.Open && !r.Merged) {
 			continue
 		}
 		if e.Raised.IsZero() || e.Number != r.Number || e.Reason != "" {
@@ -162,7 +162,7 @@ func (s Store) save(f File) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
+	defer func() { _ = os.Remove(tmp.Name()) }()
 	if _, err := tmp.Write(append(data, '\n')); err != nil {
 		_ = tmp.Close()
 		return err
