@@ -1,6 +1,6 @@
 # Specification — Manage pull requests
 
-**State:** In progress
+**State:** Complete
 
 **Milestone:** [Spec discovery and agentic loops](/docs/project/design.md#roadmap)
 
@@ -154,9 +154,9 @@ As of 2026-12-23; verify against the code.
 - [X] T5 — Size measurement and the split of an oversized branch into two functional pull requests, including the case where it cannot be split. Implemented in `internal/prs/size.go`: commit-boundary split only; `ErrNeedsModel` (single commit) is for T6 to report as a request.
 - [X] T6 — Raising from the queue in stack order, and when evaluation runs (iteration end, `fp -prs -raise`). Implemented: `internal/prs/raise.go` (Raiser), `verify.go` (MakeVerifier), `loop.Engine.Raise` hook, `cmd/fireplace/prs.go`. Verified: loop hook test, ErrNeedsModel reported as a request. The `-queue` command from the handoff outcome is not yet built: T7 owns it.
 - [X] T7 — Iteration prompt carries the limits and branch size, tells iterations to queue through `fp`, and records overruns; the policy denies `gh pr create` with a pointer. Implemented: `loop.Branch` in the request, `Record.Size/Overrun`, `prs.Git.Working`, `fp -prs -queue` (`cmd/fireplace/prs.go`), `forbiddenGH` in the policy, text in `communication/text/loop.md`.
-- [ ] T8 — Confirm or change the [recommendation](./outcomes/split-or-smaller.md) on splitting afterwards versus working in smaller steps, using what T5 and T7 show on real branches.
+- [X] T8 — Confirm or change the [recommendation](./outcomes/split-or-smaller.md) on splitting afterwards versus working in smaller steps, using what T5 and T7 show on real branches. Confirmed; see the outcome.
 - [X] T9 — `fp -prs` listing queued and in-review pull requests. Implemented: `internal/prs/list.go` (read-only `List`, `GH.OpenPRs`), `listPRs` in `cmd/fireplace/prs.go`.
-- [ ] T10 — Documentation in `docs/standards/` of settings, rule order, state file and queue entry.
+- [X] T10 — Documentation in `docs/standards/` of settings, rule order, state file and queue entry. Written: `docs/standards/pull-requests.md`.
 
 ## Outcomes
 
