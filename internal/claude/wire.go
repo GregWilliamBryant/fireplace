@@ -14,6 +14,8 @@ type wire struct {
 	Result           string          `json:"result"`
 	StructuredOutput json.RawMessage `json:"structured_output"`
 	IsError          bool            `json:"is_error"`
+	APIError         json.RawMessage `json:"api_error"`
+	RateLimitInfo    json.RawMessage `json:"rate_limit_info"`
 	TotalCostUSD     float64         `json:"total_cost_usd"`
 	NumTurns         int             `json:"num_turns"`
 	DurationMS       int64           `json:"duration_ms"`

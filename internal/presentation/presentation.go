@@ -1,6 +1,7 @@
 package presentation
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -19,6 +20,10 @@ type Options struct {
 	Interactive bool
 	Mode        string
 	Pacing      Pacing
+	// Usage, if set, is where the plan's usage is read from to be shown, with
+	// Context.
+	Usage   UsageSource
+	Context context.Context
 }
 
 func Run(conv Conversation, opts Options) error {

@@ -24,6 +24,7 @@ type model struct {
 	clock       func() time.Time
 	height      int
 	busy        bool
+	meter       meterState
 }
 
 func newModel(conv Conversation, opts Options, clock func() time.Time) model {
@@ -39,6 +40,7 @@ func newModel(conv Conversation, opts Options, clock func() time.Time) model {
 		input:       input,
 		clock:       clock,
 		height:      24,
+		meter:       newMeterState(opts.Context, opts.Usage),
 	}
 	m = m.layout()
 	if opts.Prompt != "" {
@@ -49,7 +51,7 @@ func newModel(conv Conversation, opts Options, clock func() time.Time) model {
 }
 
 func (m model) Init() tea.Cmd {
-	cmds := []tea.Cmd{m.spinner.Tick, textinput.Blink, m.listen()}
+	cmds := []tea.Cmd{m.spinner.Tick, textinput.Blink, m.listen(), m.meter.read()}
 	if m.prompt != "" {
 		cmds = append(cmds, m.send(m.prompt))
 	}
@@ -58,6 +60,10 @@ func (m model) Init() tea.Cmd {
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.now = m.clock()
+	if meter, cmd, ok := m.meter.update(msg); ok {
+		m.meter = meter
+		return m, cmd
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -82,6 +88,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) onEvent(e event.Event) (tea.Model, tea.Cmd) {
+	m.meter = m.meter.observe(e, m.now)
 	m.timeline.Apply(e, m.now)
 	switch e.(type) {
 	case event.Completed:

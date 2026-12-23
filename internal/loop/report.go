@@ -40,6 +40,7 @@ const (
 	Unknown     Outcome = "unknown"
 	Failed      Outcome = "failed"
 	Interrupted Outcome = "interrupted"
+	Limited     Outcome = "limited" // cut off by a usage limit
 )
 
 // Report is what Claude returns at the end of an iteration. Its JSON schema is

@@ -19,6 +19,10 @@ case "$1" in
 --help) echo '--permission-prompts <target>'; exit ;;
 --version) echo '2.2.0 (Claude Code)'; exit ;;
 esac
+case "$*" in *--no-session-persistence*)
+	echo '{"type":"control_response","response":{"subtype":"success","response":{"rate_limits":{"five_hour":{"utilization":12,"resets_at":"2999-01-01T00:00:00Z"}}}}}'
+	exit ;;
+esac
 printf '%s\0' "$@" > .local/args
 read line
 echo '{"type":"control_response","response":{"subtype":"success","request_id":"fp-initialize","response":{}}}'
@@ -55,24 +59,35 @@ func TestPipedRunPrintsTheHeaderAtEachBoundary(t *testing.T) {
 	}
 
 	times := regexp.MustCompile(`\d+\.\ds`)
+	resets := regexp.MustCompile(`resets \w+ \d\d:\d\d`) // in the local time zone
 	piped := func() []string {
 		var out bytes.Buffer
 		err := runSpec(context.Background(), &out, root, "demo", 1)
 		if err == nil || !strings.Contains(err.Error(), "iteration limit") {
 			t.Fatalf("%v\n%s", err, out.String())
 		}
-		return strings.Split(strings.TrimSpace(times.ReplaceAllString(out.String(), "Ns")), "\n")
+		text := resets.ReplaceAllString(times.ReplaceAllString(out.String(), "Ns"), "resets then")
+		return strings.Split(strings.TrimSpace(text), "\n")
 	}
 	want := []string{
 		`-spec uses Claude's default model: --model in config "args" is not passed`,
 		"◆ demo · no task · iteration 1/1 · spec Ns",
+		"5h 12% resets then · week usage unknown",
 		"✓ Done · 0 turns · $0.0000 · Ns",
 		"iteration 1 · progress · T1 · worked · Ns",
 		"iteration 1 · spec.md is taken over the report: the report names task T2 but spec.md shows T1",
 		"◆ demo · T1 · iteration 1/1 · attempt 1 · task Ns · spec Ns",
+		"5h 12% resets then · week usage unknown",
 	}
 	if got := piped(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("first run:\n%s", strings.Join(got, "\n"))
+	}
+	logged, err := os.ReadFile(filepath.Join(root, ".local", "tools", "fireplace", "loop.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(logged), `"five_hour":{"before":{"used":12,"resets_at":"2999-01-01T00:00:00Z"},"after":{}}`) {
+		t.Errorf("usage was not recorded:\n%s", logged)
 	}
 	sent, err := os.ReadFile(filepath.Join(root, ".local", "args"))
 	if err != nil {

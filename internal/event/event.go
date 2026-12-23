@@ -3,6 +3,8 @@ package event
 import (
 	"encoding/json"
 	"time"
+
+	"fireplace/internal/usage"
 )
 
 type Event interface{ event() }
@@ -54,12 +56,30 @@ type Completed struct {
 	Result     string
 	Structured json.RawMessage
 	IsError    bool
-	Cost       float64
-	Turns      int
-	Duration   time.Duration
-	Tokens     Tokens
-	Window     int
-	Denied     []string
+	// LimitReached is set when the session ended because a usage limit refused it.
+	LimitReached bool
+	// Spend is what the session reported using. Unlike Cost and Tokens, it tells
+	// a value that was not reported from zero.
+	Spend    usage.Spend
+	Cost     float64
+	Turns    int
+	Duration time.Duration
+	Tokens   Tokens
+	Window   int
+	Denied   []string
+}
+
+// RateLimit is what Claude said about the plan's usage limits after a request.
+// Anything it did not report is left zero.
+type RateLimit struct {
+	Status     string // allowed, allowed_warning or rejected
+	Limit      string // the limit Status and ResetsAt are about
+	ResetsAt   time.Time
+	FiveHour   usage.Window
+	Weekly     usage.Window
+	ExtraInUse bool // paid extra usage is serving requests
+	// ExtraAllowed says paid extra usage would serve requests past a full limit.
+	ExtraAllowed bool
 }
 
 type Failed struct{ Err error }
@@ -82,5 +102,6 @@ func (MessageEnded) event()   {}
 func (ToolCalled) event()     {}
 func (ToolReturned) event()   {}
 func (Completed) event()      {}
+func (RateLimit) event()      {}
 func (Failed) event()         {}
 func (Denied) event()         {}
