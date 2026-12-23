@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"strings"
 	"time"
@@ -79,13 +80,22 @@ func (h history) status(spec, task string, request Request) Status {
 }
 
 // watch follows an iteration under way. spec.md is read again on each call, so
-// that a task the session has just taken up is shown.
-func watch(s Spec, h history, request Request, started time.Time, doc Document, last string) func(time.Time) Status {
+// that a task the session has just taken up is shown: one whose marker has moved
+// since the iteration started, as attribute would count it, or else the one
+// underway.
+func watch(s Spec, h history, request Request, started time.Time, before Document, last string) func(time.Time) Status {
+	// The display asks from its own goroutine while the run adds to its totals.
+	h.tasks = maps.Clone(h.tasks)
+	doc := before
 	return func(now time.Time) Status {
 		if latest, err := s.Read(); err == nil {
 			doc = latest
 		}
-		status := h.status(s.Name, doc.active(last), request)
+		task := taken(before, doc)
+		if task == "" {
+			task = doc.active(last)
+		}
+		status := h.status(s.Name, task, request)
 		since := max(now.Sub(started), 0)
 		status.SpecElapsed += since
 		if status.Task != "" {
@@ -96,15 +106,35 @@ func watch(s Spec, h history, request Request, started time.Time, doc Document, 
 	}
 }
 
+// moved reports whether the task's marker changed. A task merely added to the
+// list has not moved.
+func moved(before, after Document, id string) bool {
+	was, is := before.marker(id), after.marker(id)
+	return was != is && (was != "" || is != markerTodo)
+}
+
+// taken is the task whose marker moved, one still underway first. It is empty if
+// none did.
+func taken(before, after Document) string {
+	first := ""
+	for _, t := range after.Tasks {
+		if t.ID == "" || !moved(before, after, t.ID) {
+			continue
+		}
+		if after.underway(t.ID) {
+			return t.ID
+		}
+		if first == "" {
+			first = t.ID
+		}
+	}
+	return first
+}
+
 // attribute decides which task an iteration worked on, from spec.md as it stood
 // before and after and from the report, nil if there was no valid one. spec.md
 // has the last word; where the report differs, that is returned as well.
 func attribute(before, after Document, report *Report) (worked, disagreement string) {
-	// A task merely added to the list has not moved.
-	moved := func(id string) bool {
-		was, is := before.marker(id), after.marker(id)
-		return was != is && (was != "" || is != markerTodo)
-	}
 	var differences []string
 	named := ""
 	if report != nil {
@@ -117,24 +147,11 @@ func attribute(before, after Document, report *Report) (worked, disagreement str
 		}
 	}
 	// The named task stands if it is underway, or moved in this iteration.
-	if after.marker(named) != "" && (after.underway(named) || moved(named)) {
+	if after.marker(named) != "" && (after.underway(named) || moved(before, after, named)) {
 		return named, strings.Join(differences, "; ")
 	}
-	// Otherwise a task whose marker moved, one still underway first; failing
-	// that, the one underway.
-	for _, t := range after.Tasks {
-		if t.ID == "" || !moved(t.ID) {
-			continue
-		}
-		if after.underway(t.ID) {
-			worked = t.ID
-			break
-		}
-		if worked == "" {
-			worked = t.ID
-		}
-	}
-	if worked == "" {
+	// Otherwise a task whose marker moved; failing that, the one underway.
+	if worked = taken(before, after); worked == "" {
 		worked = after.active(before.active(""))
 	}
 	if named != "" {
