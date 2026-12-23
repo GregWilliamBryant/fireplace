@@ -2,11 +2,16 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os"
+	"slices"
 	"time"
 
 	"fireplace/internal/config"
+	"fireplace/internal/loop"
+	"fireplace/internal/policy"
 	"fireplace/internal/prs"
 )
 
@@ -47,6 +52,73 @@ func raiser(out io.Writer, dir string, cfg config.Config) func(context.Context) 
 		if err != nil {
 			_, _ = fmt.Fprintln(out, "prs: "+err.Error())
 		}
+	}
+}
+
+type queueRequest struct{ Title, Body, BodyFile, Base, Branch, Spec string }
+
+// queueBranch is `fp -prs -queue`: it records the branch in the queue and
+// nothing else, so it needs neither the network nor gh.
+func queueBranch(out io.Writer, dir string, q queueRequest) error {
+	if q.Title == "" || q.Spec == "" {
+		return errors.New("-queue needs -title and -spec")
+	}
+	if q.Body != "" && q.BodyFile != "" {
+		return errors.New("-body and -body-file are alternatives")
+	}
+	if q.BodyFile != "" {
+		data, err := os.ReadFile(q.BodyFile)
+		if err != nil {
+			return err
+		}
+		q.Body = string(data)
+	}
+	cfg, err := config.Load(dir)
+	if err != nil {
+		return err
+	}
+	if err := cfg.PRs.Validate(); err != nil {
+		return err
+	}
+	ctx := context.Background()
+	store := prs.NewStore(dir)
+	if q.Branch == "" || q.Base == "" {
+		w, err := (prs.Git{Dir: dir}).Working(ctx, store, cfg.PRs.Size)
+		if err != nil {
+			return err
+		}
+		if q.Branch == "" {
+			q.Branch = w.Branch
+		}
+		if q.Base == "" {
+			q.Base = w.Base
+		}
+	}
+	if q.Branch == q.Base {
+		return fmt.Errorf("branch %s is its own base; queue work from a feature branch", q.Branch)
+	}
+	if slices.Contains(policy.ProtectedBranches, q.Branch) {
+		return fmt.Errorf("branch %s is protected and cannot be queued", q.Branch)
+	}
+	err = store.Update(func(f *prs.File) error {
+		return f.Queue(prs.Entry{Branch: q.Branch, Base: q.Base, Title: q.Title, Body: q.Body, Spec: q.Spec, Queued: time.Now(), State: prs.StateQueued, Reason: "not yet evaluated"})
+	})
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "prs: queued %s (base %s)\n", q.Branch, q.Base)
+	return err
+}
+
+// branchSize measures the working branch for the iteration request and log.
+func branchSize(dir string, cfg config.Config) func(context.Context) *loop.Branch {
+	return func(ctx context.Context) *loop.Branch {
+		w, err := (prs.Git{Dir: dir}).Working(ctx, prs.NewStore(dir), cfg.PRs.Size)
+		if err != nil {
+			return nil
+		}
+		s := cfg.PRs.Size
+		return &loop.Branch{Base: w.Base, Size: w.Size, Target: s.Target, Max: s.Max, Limit: s.Limit()}
 	}
 }
 

@@ -129,6 +129,8 @@ func (s *shell) forbidden(name string, args []word, at dirs) {
 		for _, a := range operandsOf(args, "") {
 			s.disk(a)
 		}
+	case name == "gh":
+		s.forbiddenGH(args)
 	case name == "aws" || name == "cdk" || name == "kubectl":
 		s.forbiddenCloud(name, args)
 	}
@@ -489,3 +491,12 @@ func (s *shell) downloadToShell(pipe *syntax.BinaryCmd) bool {
 
 // baseName is the base name of a command as written.
 func baseName(command string) string { return filepath.Base(filepath.ToSlash(command)) }
+
+// forbiddenGH denies opening a pull request: fp raises queued ones when its
+// rules allow.
+func (s *shell) forbiddenGH(args []word) {
+	operands := operandsOf(args, "-R --repo --hostname")
+	if len(operands) >= 2 && operands[0].text == "pr" && operands[1].text == "create" {
+		s.deny("gh pr create is not available to an unattended run; queue the branch with `fp -prs -queue -title <title> -spec <name>` and fp raises it when its rules allow")
+	}
+}

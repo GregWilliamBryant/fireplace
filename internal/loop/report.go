@@ -17,6 +17,26 @@ type Request struct {
 	Iteration     int       `json:"iteration"`
 	Limit         int       `json:"limit"`
 	Previous      *Previous `json:"previous,omitempty"`
+	Branch        *Branch   `json:"branch,omitempty"`
+}
+
+// Branch is the working branch's size against its base and the limits on a
+// pull request. Limit is Max plus the tolerance.
+type Branch struct {
+	Base        string `json:"base"`
+	Size        int    `json:"size"`
+	Target      int    `json:"target"`
+	Max         int    `json:"max"`
+	Limit       int    `json:"limit"`
+	Instruction string `json:"instruction,omitempty"`
+}
+
+// Instruct sets what the iteration should do about the branch's size.
+func (b *Branch) Instruct() {
+	b.Instruction = ""
+	if b.Size >= b.Target {
+		b.Instruction = "The branch is at or over the target size: finish your coherent unit, queue it with `fp -prs -queue`, and do not start further tasks on this branch."
+	}
 }
 
 // Previous is how the last iteration ended.

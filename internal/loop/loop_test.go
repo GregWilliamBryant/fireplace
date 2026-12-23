@@ -428,3 +428,26 @@ func TestRaiseRunsAfterEachRecordedIteration(t *testing.T) {
 		t.Errorf("raise ran %d times, want 2", calls)
 	}
 }
+
+func TestRequestsCarryTheBranchSizeAndRecordOverruns(t *testing.T) {
+	r := prepare(t, "progress,complete", 5)
+	sizes := []int{150, 260}
+	n := 0
+	r.engine.Branch = func(context.Context) *loop.Branch {
+		// Measured before and after each iteration.
+		size := sizes[min(n/2, 1)]
+		n++
+		return &loop.Branch{Base: "main", Size: size, Target: 100, Max: 200, Limit: 220}
+	}
+	if _, err := r.engine.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	requests := r.lines(t, filepath.Join(r.root, "requests"))
+	if !strings.Contains(requests[0], `"branch":{"base":"main","size":150,"target":100,"max":200,"limit":220,"instruction":"The branch is at or over the target size`) ||
+		!strings.Contains(requests[0], "fp -prs -queue") {
+		t.Errorf("request %s", requests[0])
+	}
+	if r.ended[0].Size != 150 || r.ended[0].Overrun || r.ended[1].Size != 260 || !r.ended[1].Overrun {
+		t.Errorf("records %+v %+v", r.ended[0], r.ended[1])
+	}
+}

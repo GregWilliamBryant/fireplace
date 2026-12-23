@@ -31,6 +31,10 @@ type Record struct {
 	Disagreement string `json:"disagreement,omitempty"`
 	// Phase is the phase Worked was in when the iteration started.
 	Phase Phase `json:"phase,omitempty"`
+	// Size is the working branch's size against its base when the iteration
+	// ended; Overrun is set when it was over the limit.
+	Size    int  `json:"size,omitempty"`
+	Overrun bool `json:"overrun,omitempty"`
 	// Usage is absent from records written before usage was measured.
 	Usage *usage.Measurement `json:"usage,omitempty"`
 }
