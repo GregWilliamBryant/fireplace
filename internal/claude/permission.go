@@ -85,11 +85,13 @@ func (g *gate) keep(id string, r policy.Request, input json.RawMessage, d policy
 		g.recorded = map[string]bool{}
 	}
 	g.recorded[key] = true
-	g.warn("a denied call was not added to the danger log", g.danger.Record(danger.Danger{
-		Project: g.root, Session: g.session, Mode: "unattended", Tool: r.Tool,
-		Rule: d.Rule, Risk: d.Risk, Subject: r.Subject(), Input: string(input),
-		Message: d.Reason, Cwd: g.dir, Transcript: g.transcript, CallID: id,
-	}))
+	g.attempt("a denied call was not added to the danger log", func() error {
+		return g.danger.Record(danger.Danger{
+			Project: g.root, Session: g.session, Mode: "unattended", Tool: r.Tool,
+			Rule: d.Rule, Risk: d.Risk, Subject: r.Subject(), Input: string(input),
+			Message: d.Reason, Cwd: g.dir, Transcript: g.transcript, CallID: id,
+		})
+	})
 }
 
 // count counts a call, once for one asked about twice.
@@ -103,12 +105,23 @@ func (g *gate) count(id string) {
 		}
 		g.counted[id] = true
 	}
-	g.warn("a call was not counted in the danger log",
-		g.danger.Checked(danger.Check{Project: g.root, Session: g.session, Mode: "unattended"}))
+	g.attempt("a call was not counted in the danger log", func() error {
+		return g.danger.Checked(danger.Check{Project: g.root, Session: g.session, Mode: "unattended"})
+	})
 }
 
-// warn keeps the first failure of the danger log, to be reported once.
-func (g *gate) warn(what string, err error) {
+// attempt writes to the danger log, keeping its first failure to be reported
+// once. A crash is a failure too: here it would lose the reply.
+func (g *gate) attempt(what string, write func() error) {
+	var err error
+	func() {
+		defer func() {
+			if failure := recover(); failure != nil {
+				err = fmt.Errorf("%v", failure)
+			}
+		}()
+		err = write()
+	}()
 	if err != nil && !g.warned {
 		g.warned = true
 		g.warning = what + ": " + err.Error()
