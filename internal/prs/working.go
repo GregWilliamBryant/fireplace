@@ -14,6 +14,9 @@ type Working struct {
 	Branch string
 	Base   string
 	Size   int
+	// Queued is set when Branch is itself in the queue, raised or not. Its size
+	// is then measured against the entry below it.
+	Queued bool
 }
 
 // Working measures the checked-out branch against its base: the nearest queued
@@ -31,6 +34,7 @@ func (g Git) Working(ctx context.Context, store Store, size config.Size) (Workin
 	best := -1
 	for _, e := range f.Entries {
 		if e.Branch == w.Branch {
+			w.Queued = true
 			continue
 		}
 		if _, err := g.run(ctx, "merge-base", "--is-ancestor", e.Branch, "HEAD"); err != nil {
