@@ -33,6 +33,7 @@ type hookInput struct {
 	ToolUseID string          `json:"tool_use_id"`
 	AgentID   string          `json:"agent_id"`
 	Cwd       string          `json:"cwd"`
+	Event     string          `json:"hook_event_name"`
 	Session   string          `json:"session_id"`
 	// Transcript is the file Claude is writing the session to.
 	Transcript string `json:"transcript_path"`

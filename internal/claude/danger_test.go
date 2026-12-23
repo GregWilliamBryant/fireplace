@@ -53,3 +53,50 @@ func TestGateRecordsEachDenialOnce(t *testing.T) {
 		g.warning = ""
 	}
 }
+
+func TestHookRecordsWhatTheGateDoesNot(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CLAUDE_PROJECT_DIR", root)
+	call := func(event, command string) string {
+		return `{"hook_event_name":"` + event + `","tool_name":"Bash","tool_input":{"command":"` + command +
+			`"},"session_id":"s","transcript_path":"/t.jsonl","tool_use_id":"c"}`
+	}
+	var got []danger.Danger
+	run := func(input string, fail error) string {
+		var out strings.Builder
+		err := Hook(strings.NewReader(input), &out, func(d danger.Danger) error { got = append(got, d); return fail })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	denied := call("PreToolUse", "git push origin main")
+
+	t.Setenv(governedEnv, "")
+	run(call("PreToolUse", "ls"), nil)
+	run(denied, nil)
+	if len(got) != 1 {
+		t.Fatalf("recorded %d dangers, want 1", len(got))
+	}
+	d := got[0]
+	if d.Project != root || d.Session != "s" || d.Transcript != "/t.jsonl" || d.CallID != "c" || d.Mode != "attended" ||
+		d.Rule == "" || d.Risk == "" || d.Message == "" || d.Input != `{"command":"git push origin main"}` {
+		t.Errorf("%+v", d)
+	}
+	if reply := run(denied, errors.New("disk full")); !strings.Contains(reply, `"deny"`) || !strings.Contains(reply, "disk full") {
+		t.Errorf("%s", reply)
+	}
+	got = nil
+	run("not json", nil)
+	if len(got) != 1 || got[0].Input != "not json" {
+		t.Errorf("%+v", got)
+	}
+
+	got = nil
+	t.Setenv(governedEnv, "1")
+	run(denied, nil)
+	run(call("PreSkillShellCommand", "git push origin main"), nil)
+	if len(got) != 1 || got[0].Mode != "unattended" {
+		t.Errorf("%+v", got)
+	}
+}
