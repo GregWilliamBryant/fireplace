@@ -22,10 +22,8 @@ var unsafeName = regexp.MustCompile(`[^a-z0-9-]+`)
 // checked-out branch is not queued. Uncommitted changes come with the switch.
 func (g Git) Advance(ctx context.Context, store Store, size config.Size, spec string) (string, error) {
 	w, err := g.Working(ctx, store, size)
-	if err != nil {
-		return "", err
-	}
-	if !w.Queued {
+	if err != nil || !w.Queued {
+		// A branch that cannot be measured is left alone, as the loop treats it.
 		return "", nil
 	}
 	f, err := store.Load()
@@ -162,4 +160,12 @@ func (g Git) Submit(ctx context.Context, store Store, size config.Size, verify V
 		}
 		return nil
 	})
+}
+
+// Snapshot is the checked-out commit and the working tree's state, for telling
+// whether anything changed between two moments.
+func (g Git) Snapshot(ctx context.Context) string {
+	head, _ := g.run(ctx, "rev-parse", "HEAD")
+	status, _ := g.run(ctx, "status", "--porcelain")
+	return strings.TrimSpace(string(head)) + "\n" + string(status)
 }

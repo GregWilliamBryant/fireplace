@@ -131,6 +131,11 @@ func TestPRsDefaultsOverlayAndValidation(t *testing.T) {
 		`{"prs":{"maxOpen":0}}`:                "prs.maxOpen",
 		`{"prs":{"size":{"target":500}}}`:      "prs.size.target",
 		`{"prs":{"hold":{"start":"9am"}}}`:     "prs.hold.start",
+		`{"prs":{"review":{"maxParts":1}}}`:    "prs.review.maxParts",
+		`{"prs":{"review":{"maxFix":0}}}`:      "prs.review.maxFix",
+		`{"prs":{"review":{"maxRework":0}}}`:   "prs.review.maxRework",
+		`{"prs":{"review":{"stall":1}}}`:       "prs.review.stall",
+		`{"prs":{"review":{"bogus":1}}}`:       "bogus",
 	} {
 		write(t, local, body)
 		c, err := Load(sub)
@@ -140,6 +145,10 @@ func TestPRsDefaultsOverlayAndValidation(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: got %v, want mention of %s", body, err, want)
 		}
+	}
+	write(t, local, `{"prs":{"review":{"enabled":false,"maxParts":2}}}`)
+	if c, err = Load(sub); err != nil || c.PRs.Review.Enabled || c.PRs.Review.MaxParts != 2 || c.PRs.Review.MaxFix != 2 || c.PRs.Validate() != nil {
+		t.Fatalf("review overlay: %+v, %v", c.PRs.Review, err)
 	}
 	write(t, local, `{"prs":{"bogus":1}}`)
 	if _, err := Load(sub); err == nil || !strings.Contains(err.Error(), "bogus") {

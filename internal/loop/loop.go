@@ -191,8 +191,8 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 		}
 		if e.Branch != nil {
 			if b := e.Branch(ctx); b != nil {
-				if kind == KindWork {
-					b.Instruct()
+				if kind == KindWork && e.Wrap == nil {
+					b.Instruct() // with a Wrap, fp acts on the size itself
 				}
 				request.Branch = b
 			}

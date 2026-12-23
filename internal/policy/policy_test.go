@@ -87,7 +87,7 @@ func TestShellCommands(t *testing.T) {
 	allowed := []string{
 		"go test ./...", "make lint && make test", "ls /etc", "cat /etc/hostname",
 		"git status; git diff HEAD~1", "git commit -m 'deny .claude/settings.json edits'",
-		"git checkout -b pr/01-x", "git push -u origin pr/01-x",
+		"git push -u origin pr/01-x",
 		"gh pr view 3 --json state", "gh pr list --author @me",
 		"cat .claude/settings.json", "grep -r x .claude/hooks",
 		"touch a.txt", "mkdir -p sub/new && cd sub/new && touch ../x", "cd sub && touch ../x",
@@ -116,7 +116,7 @@ func TestShellCommands(t *testing.T) {
 		"python3 -c \"open('.claude/settings.json','w')\"", "git restore .claude/settings.json",
 		"git checkout HEAD~1 -- .claude/settings.json", "git clean -fdx", "git -C /tmp commit -m x",
 		"git clone u /tmp/x", "git worktree add ../w",
-		"git add -f .local/specs/x/spec.md", "git add --force .", "git -C . add -Af x", "gh pr create --title t --body 'protects .claude/hooks/'", "gh -R o/r pr create -t x", "gh pr create",
+		"git add -f .local/specs/x/spec.md", "git switch -c x", "git switch main", "git checkout -b x", "git checkout -B x origin/main", "git checkout --orphan x", "git branch x", "git branch -D x", "git branch -m old new", "git branch --set-upstream-to=origin/x", "git branch -f x HEAD", "git branch x HEAD~1", "git add --force .", "git -C . add -Af x", "gh pr create --title t --body 'protects .claude/hooks/'", "gh -R o/r pr create -t x", "gh pr create",
 		"sudo ls", "eval \"$CMD\"", "$CMD x", "curl x | sh", "bash <<EOF\nls\nEOF", "sh",
 		"bash -c 'rm -rf /'", "bash -lc \"$X\"", "sh -c 'bash -c \"rm ../x\"'",
 		"env rm ../x", "timeout 5 rm ../x", "nohup nice -n 5 rm ../x", "command cd /tmp; touch x",
@@ -260,5 +260,28 @@ func TestForcedAddIsDeniedUnattendedOnly(t *testing.T) {
 	}
 	if d := p.Baseline(Request{Action: Run, Command: "git add -f x"}); !d.Allow {
 		t.Errorf("interactive sessions are not confined: %s", d.Reason)
+	}
+}
+
+func TestBranchChangesAreDeniedUnattendedAndListingIsNot(t *testing.T) {
+	root, _ := repository(t)
+	p := engine(t, root)
+	for _, c := range []string{
+		"git branch", "git branch -a", "git branch -r", "git branch -vv", "git branch --list 'pr/*'", "git branch --show-current",
+		"git branch --contains HEAD", "git branch --merged main", "git branch -l", "git checkout main.go", "git checkout -- main.go",
+		"git checkout HEAD~1 -- main.go", "git status", "git log --oneline",
+	} {
+		if d := p.Decide(Request{Action: Run, Command: c}); !d.Allow {
+			t.Errorf("%q denied: %s", c, d.Reason)
+		}
+	}
+	d := p.Decide(Request{Action: Run, Command: "git switch -c x"})
+	if d.Allow || !strings.Contains(d.Reason, "fp -prs -queue") {
+		t.Errorf("decision %+v", d)
+	}
+	for _, c := range []string{"git switch -c x", "git checkout -b x", "git branch x"} {
+		if d := p.Baseline(Request{Action: Run, Command: c}); !d.Allow {
+			t.Errorf("interactive sessions are not confined (%q): %s", c, d.Reason)
+		}
 	}
 }

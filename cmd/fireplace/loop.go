@@ -149,6 +149,7 @@ func deliverer(out io.Writer, dir, flag string, limit int) (func(context.Context
 				Warned:  display.Warned,
 				Raise:   raiser(out, dir, cfg),
 				Branch:  branchSize(dir, cfg),
+				Wrap:    wrapper(out, dir, cfg, spec),
 			}
 			result, runErr = engine.Run(ctx)
 		})

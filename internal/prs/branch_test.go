@@ -153,3 +153,10 @@ func TestSubmitRefusesProtectedAndBaseBranches(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+func TestAdvanceLeavesAnUnmeasurableRepositoryAlone(t *testing.T) {
+	g := Git{Dir: t.TempDir()}
+	if name, err := g.Advance(context.Background(), NewStore(t.TempDir()), config.DefaultPRs().Size, "spec"); err != nil || name != "" {
+		t.Errorf("%q, %v", name, err)
+	}
+}

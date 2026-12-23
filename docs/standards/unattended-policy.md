@@ -26,6 +26,11 @@ Everything in the [safety baseline](safety-baseline.md), and:
   `internal/policy/variables.go` does not model leaves the target unknown.
 - `git add --force` (`-f`), which stages files the repository ignores, such as
   `.local`. Interactive sessions are not affected.
+- Creating, switching, moving, copying or deleting a branch (`git switch`,
+  `git checkout -b`, `git branch <name>` and its change options): `fp` owns the
+  branches of an unattended run (see [pull-requests.md](pull-requests.md)).
+  Listing branches is allowed. `git checkout <branch>` cannot be told from
+  `git checkout <path>`, so it is not denied.
 - Sub-agents starting sub-agents, isolated (worktree or remote) sub-agents, and
   questions to the user.
 - Any tool the adapter does not list, including every MCP tool.

@@ -64,6 +64,16 @@ reach `fp -spec`: put such instructions in the spec or in durable documentation.
 Whether `fp` should maintain the file is the roadmap's maintained loop prompt
 milestone.
 
+## Iteration kinds
+
+An iteration is ordinary work unless `fp` makes it a `fix`, `review` or
+`rework` (the request's `kind`, with a `detail`), as described in
+[pull-requests.md](pull-requests.md). `fp` chooses the kind; reports cannot. A
+review's report adds `verdict`, `title`, `parts` and `missing`. A run can also
+end as Needs direction because `fp` stopped it: checks that keep failing, a branch
+that stays incomplete, a refused split, a review that changed something, or
+iterations that change nothing.
+
 ## Contract
 
 - The user turn is `loop.Request` as JSON. The instructions that go with it are
