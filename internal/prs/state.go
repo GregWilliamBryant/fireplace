@@ -1,0 +1,205 @@
+// Package prs holds the queue of pull requests waiting to be raised and the
+// state file that persists it.
+package prs
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+// Version is the state file format this build reads and writes.
+const Version = 1
+
+// ErrUnusable reports a state file that cannot be read or has an unknown
+// version. The file is left untouched and the error names its path.
+var ErrUnusable = errors.New("prs state unusable")
+
+// Entry is a pull request waiting to be raised, or one already raised.
+type Entry struct {
+	Branch string    `json:"branch"`
+	Base   string    `json:"base"`
+	Title  string    `json:"title"`
+	Body   string    `json:"body"`
+	Spec   string    `json:"spec"`
+	Queued time.Time `json:"queued"`
+	// Reason is why the entry is still waiting; empty once raised.
+	Reason string `json:"reason,omitempty"`
+	// Raised is when fp raised the pull request, zero while queued.
+	Raised time.Time `json:"raised,omitzero"`
+	Number int       `json:"number,omitempty"`
+}
+
+// File is the content of the state file.
+type File struct {
+	Version int     `json:"version"`
+	Entries []Entry `json:"entries"`
+}
+
+// Find returns the index of the entry for branch, or -1.
+func (f *File) Find(branch string) int {
+	for i, e := range f.Entries {
+		if e.Branch == branch {
+			return i
+		}
+	}
+	return -1
+}
+
+// Queue adds e, replacing an unraised entry for the same branch. A raised
+// branch is immutable.
+func (f *File) Queue(e Entry) error {
+	i := f.Find(e.Branch)
+	switch {
+	case i < 0:
+		f.Entries = append(f.Entries, e)
+	case !f.Entries[i].Raised.IsZero():
+		return fmt.Errorf("branch %s was already raised; queue later work on a new branch", e.Branch)
+	default:
+		e.Queued = f.Entries[i].Queued
+		f.Entries[i] = e
+	}
+	return nil
+}
+
+// Pending returns the unraised entries, oldest first.
+func (f *File) Pending() []Entry {
+	var out []Entry
+	for _, e := range f.Entries {
+		if e.Raised.IsZero() {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// Remote is what GitHub reports for a branch's pull request.
+type Remote struct {
+	Number int
+	Open   bool
+	Merged bool
+}
+
+// Reconcile makes GitHub authoritative: an entry whose branch has an open or
+// merged pull request is recorded as raised (keeping the first raise time),
+// never raised again. It reports whether anything changed.
+func (f *File) Reconcile(remote map[string]Remote, now time.Time) bool {
+	changed := false
+	for i := range f.Entries {
+		e := &f.Entries[i]
+		r, ok := remote[e.Branch]
+		if !ok || !(r.Open || r.Merged) {
+			continue
+		}
+		if e.Raised.IsZero() || e.Number != r.Number || e.Reason != "" {
+			if e.Raised.IsZero() {
+				e.Raised = now
+			}
+			e.Number, e.Reason = r.Number, ""
+			changed = true
+		}
+	}
+	return changed
+}
+
+// Store is the state file at Path.
+type Store struct{ Path string }
+
+// NewStore places the state file under the repository's tool directory.
+func NewStore(root string) Store {
+	return Store{Path: filepath.Join(root, ".local", "tools", "fireplace", "prs.json")}
+}
+
+// Load reads the file; a missing file is an empty queue.
+func (s Store) Load() (File, error) {
+	data, err := os.ReadFile(s.Path)
+	if errors.Is(err, os.ErrNotExist) {
+		return File{Version: Version}, nil
+	}
+	if err != nil {
+		return File{}, fmt.Errorf("%w: %s: %v", ErrUnusable, s.Path, err)
+	}
+	var f File
+	if err := json.Unmarshal(data, &f); err != nil {
+		return File{}, fmt.Errorf("%w: %s: %v", ErrUnusable, s.Path, err)
+	}
+	if f.Version != Version {
+		return File{}, fmt.Errorf("%w: %s: version %d, want %d", ErrUnusable, s.Path, f.Version, Version)
+	}
+	return f, nil
+}
+
+// Update runs fn on the current state while holding the state lock, so
+// concurrent fp processes serialise: whatever fn does, such as raising an
+// entry, happens once. The file is rewritten atomically when fn returns nil
+// and left untouched when it returns an error or the file is unusable.
+func (s Store) Update(fn func(*File) error) error {
+	release, err := s.lock()
+	if err != nil {
+		return err
+	}
+	defer release()
+	f, err := s.Load()
+	if err != nil {
+		return err
+	}
+	if err := fn(&f); err != nil {
+		return err
+	}
+	return s.save(f)
+}
+
+func (s Store) save(f File) error {
+	f.Version = Version
+	data, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(s.Path), "prs-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(append(data, '\n')); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), s.Path)
+}
+
+var errLocked = errors.New("locked")
+
+const lockWait = 30 * time.Second
+
+func (s Store) lock() (func(), error) {
+	if err := os.MkdirAll(filepath.Dir(s.Path), 0o755); err != nil {
+		return nil, err
+	}
+	name := s.Path + ".lock"
+	f, err := os.OpenFile(name, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	deadline := time.Now().Add(lockWait)
+	for {
+		err := lockFile(f)
+		if err == nil {
+			return func() { _ = f.Close() }, nil
+		}
+		if !errors.Is(err, errLocked) || time.Now().After(deadline) {
+			_ = f.Close()
+			return nil, fmt.Errorf("lock %s: %w", name, err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
