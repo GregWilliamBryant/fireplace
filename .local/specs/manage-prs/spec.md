@@ -155,7 +155,7 @@ As of 2026-12-23; verify against the code.
 - [X] T6 — Raising from the queue in stack order, and when evaluation runs (iteration end, `fp -prs -raise`). Implemented: `internal/prs/raise.go` (Raiser), `verify.go` (MakeVerifier), `loop.Engine.Raise` hook, `cmd/fireplace/prs.go`. Verified: loop hook test, ErrNeedsModel reported as a request. The `-queue` command from the handoff outcome is not yet built: T7 owns it.
 - [X] T7 — Iteration prompt carries the limits and branch size, tells iterations to queue through `fp`, and records overruns; the policy denies `gh pr create` with a pointer. Implemented: `loop.Branch` in the request, `Record.Size/Overrun`, `prs.Git.Working`, `fp -prs -queue` (`cmd/fireplace/prs.go`), `forbiddenGH` in the policy, text in `communication/text/loop.md`.
 - [ ] T8 — Confirm or change the [recommendation](./outcomes/split-or-smaller.md) on splitting afterwards versus working in smaller steps, using what T5 and T7 show on real branches.
-- [ ] T9 — `fp -prs` listing queued and in-review pull requests.
+- [X] T9 — `fp -prs` listing queued and in-review pull requests. Implemented: `internal/prs/list.go` (read-only `List`, `GH.OpenPRs`), `listPRs` in `cmd/fireplace/prs.go`.
 - [ ] T10 — Documentation in `docs/standards/` of settings, rule order, state file and queue entry.
 
 ## Outcomes

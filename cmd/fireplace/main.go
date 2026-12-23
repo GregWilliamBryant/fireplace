@@ -27,6 +27,7 @@ const synopsis = `usage: fp [flags] [message]
        fp -spec name [-iterations n]    loop over a spec until it is Complete (unattended)
        fp -auto [-dry-run] [-iterations n]
                                         run eligible specs one after another (unattended)
+       fp -prs                          list queued and in-review pull requests
        fp -prs -raise                   evaluate the pull request queue now and raise what the rules allow
        fp -prs -queue -title t -spec name [-body text | -body-file path] [-base b] [-branch b]
                                         queue a finished branch for raising (never opens a pull request itself)
@@ -123,8 +124,10 @@ func run(args []string) error {
 		return usageError(flags, "-queue goes with -prs, -title and -spec, and no other mode")
 	case *prsFlag && *queue:
 		return queueBranch(os.Stdout, dir, queueRequest{Title: *title, Body: *body, BodyFile: *bodyFile, Base: *base, Branch: *branch, Spec: *spec})
-	case *prsFlag && (len(rest) > 0 || given["mode"] || given["spec"] || given["iterations"] || given["auto"] || given["dry-run"] || *list || !*raise):
+	case *prsFlag && (len(rest) > 0 || given["mode"] || given["spec"] || given["iterations"] || given["auto"] || given["dry-run"] || *list):
 		return usageError(flags, "-prs takes -raise or -queue and nothing else")
+	case *prsFlag && !*raise:
+		return listPRs(ctx, os.Stdout, dir)
 	case *prsFlag:
 		return raiseNow(ctx, os.Stdout, dir)
 	case *list && (len(rest) > 0 || given["mode"] || given["spec"] || given["iterations"] || given["auto"] || given["dry-run"]):

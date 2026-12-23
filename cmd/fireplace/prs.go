@@ -55,6 +55,16 @@ func raiser(out io.Writer, dir string, cfg config.Config) func(context.Context) 
 	}
 }
 
+// listPRs is `fp -prs`: it reads the queue and GitHub and changes neither.
+func listPRs(ctx context.Context, out io.Writer, dir string) error {
+	l, err := prs.List(ctx, prs.NewStore(dir), prs.GH{}, time.Now())
+	if err != nil {
+		return err
+	}
+	l.Write(out)
+	return nil
+}
+
 type queueRequest struct{ Title, Body, BodyFile, Base, Branch, Spec string }
 
 // queueBranch is `fp -prs -queue`: it records the branch in the queue and
