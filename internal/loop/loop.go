@@ -94,6 +94,8 @@ type Engine struct {
 	// Branch, if set, measures the working branch against its base. A nil
 	// result means it could not be measured.
 	Branch func(ctx context.Context) *Branch
+	// Wrap, if set (it needs Branch), has fp deliver each branch when it is full.
+	Wrap *Wrap
 }
 
 // Run iterates until the spec is Complete or something stops it. The error
@@ -130,8 +132,25 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 	var anchor time.Time      // when the last iteration ended
 	var hit *usage.LimitError // the limit that cut it off
 	var stale int             // cuts in a row with no reset to wait for
+	var branch wrapState
 	for {
-		if result.State != completeState && ctx.Err() == nil && result.Iterations < e.Limit {
+		var due bool
+		if e.Wrap != nil && e.Branch != nil && ctx.Err() == nil {
+			if result.State != completeState {
+				name, err := e.Wrap.Advance(ctx)
+				if err != nil {
+					result.Ending, result.Detail = EndFailed, "start the next branch: "+err.Error()
+					return result, nil
+				}
+				if name != "" {
+					e.Wrap.note("started branch %s", name)
+				}
+			}
+			if b := e.Branch(ctx); b != nil && !b.Queued && b.Size > 0 {
+				due = b.Size >= b.Target || result.State == completeState
+			}
+		}
+		if (result.State != completeState || due) && ctx.Err() == nil && result.Iterations < e.Limit {
 			if err := e.ready(ctx, result.Iterations, anchor, hit, &stale, warn); errors.Is(err, errResetUnknown) || errors.Is(err, errPaidUnknown) {
 				result.Ending, result.Detail = EndUsage, err.Error()
 				return result, nil
@@ -141,7 +160,7 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 			}
 		}
 		switch {
-		case result.State == completeState:
+		case result.State == completeState && !due:
 			result.Ending = EndComplete
 			return result, nil
 		case ctx.Err() != nil:
@@ -149,16 +168,32 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 			return result, nil
 		case result.Iterations >= e.Limit:
 			result.Ending = EndLimit
+			if due {
+				result.Detail = "the last branch was not queued"
+			}
 			return result, nil
+		}
+		kind, detail := KindWork, ""
+		var fingerprint string
+		if e.Wrap != nil {
+			var stop string
+			if kind, detail, stop = e.Wrap.plan(ctx, &branch, due); stop != "" {
+				result.Ending, result.Detail = EndDirection, stop
+				return result, nil
+			}
+			fingerprint = e.Wrap.Fingerprint(ctx)
 		}
 		result.Iterations++
 		request := Request{
 			SchemaVersion: SchemaVersion, Spec: e.Spec.Path(),
 			Iteration: result.Iterations, Limit: e.Limit, Previous: previous,
+			Kind: kind, Detail: detail,
 		}
 		if e.Branch != nil {
 			if b := e.Branch(ctx); b != nil {
-				b.Instruct()
+				if kind == KindWork {
+					b.Instruct()
+				}
 				request.Branch = b
 			}
 		}
@@ -185,6 +220,15 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 				record.Size, record.Overrun = b.Size, b.Size > b.Limit
 			}
 		}
+		record.Kind = kind
+		if report != nil {
+			record.Verdict = report.Verdict
+		}
+		var wrapStop string
+		if e.Wrap != nil && stop == "" {
+			changed := e.Wrap.Fingerprint(ctx) != fingerprint
+			wrapStop = e.Wrap.after(ctx, &branch, e.Spec.Name, kind, report, changed)
+		}
 		if err := appendRecord(e.Spec.Root, record); err != nil {
 			return result, fmt.Errorf("record iteration %d: %w", result.Iterations, err)
 		}
@@ -210,6 +254,9 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 		switch {
 		case stop != "":
 			result.Ending, result.Detail = stop, record.Error
+			return result, nil
+		case wrapStop != "":
+			result.Ending, result.Detail = EndDirection, wrapStop
 			return result, nil
 		case record.Outcome == NeedsDirection && state != completeState:
 			result.Ending, result.Detail = EndDirection, record.Reason

@@ -27,8 +27,10 @@ type Record struct {
 	State     string    `json:"state"` // the spec's state afterwards
 	// Worked is the task the iteration counts against, decided by spec.md;
 	// Task is what the report named.
-	Worked       string `json:"worked,omitempty"`
-	Disagreement string `json:"disagreement,omitempty"`
+	Kind         Kind    `json:"kind,omitempty"`
+	Verdict      Verdict `json:"verdict,omitempty"`
+	Worked       string  `json:"worked,omitempty"`
+	Disagreement string  `json:"disagreement,omitempty"`
 	// Phase is the phase Worked was in when the iteration started.
 	Phase Phase `json:"phase,omitempty"`
 	// Size is the working branch's size against its base when the iteration
