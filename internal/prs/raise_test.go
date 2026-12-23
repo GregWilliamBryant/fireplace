@@ -1,0 +1,190 @@
+package prs
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"fireplace/internal/config"
+)
+
+type fakeHost struct {
+	open    int
+	remote  map[string]Remote
+	remErr  error
+	created []Entry
+	calls   int
+}
+
+func (h *fakeHost) OpenCount(context.Context) (int, error) { h.calls++; return h.open, nil }
+func (h *fakeHost) Remotes(context.Context) (map[string]Remote, error) {
+	h.calls++
+	return h.remote, h.remErr
+}
+func (h *fakeHost) Create(_ context.Context, e Entry) (int, error) {
+	h.calls++
+	h.created = append(h.created, e)
+	h.open++
+	return 100 + len(h.created), nil
+}
+
+type fakeRepo struct {
+	sizes  map[string]int
+	pushed []string
+	split  func(Entry) (Split, error)
+}
+
+func (r *fakeRepo) Size(_ context.Context, _, to string, _ []string) (int, error) {
+	return r.sizes[to], nil
+}
+func (r *fakeRepo) Push(_ context.Context, b string) error {
+	r.pushed = append(r.pushed, b)
+	return nil
+}
+func (r *fakeRepo) SplitEntry(_ context.Context, e Entry, _ config.Size, _ Verifier) (Split, error) {
+	return r.split(e)
+}
+
+func setup(t *testing.T, h *fakeHost, repo *fakeRepo, entries ...Entry) (*Raiser, Store) {
+	t.Helper()
+	st := NewStore(t.TempDir())
+	if err := st.Update(func(f *File) error { f.Entries = entries; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.DefaultPRs()
+	now := at("2026-12-23 20:00")
+	return &Raiser{
+		Store: st, Host: h, Repo: repo, Size: cfg.Size, Now: now,
+		Eval: &Evaluator{Config: cfg, Now: now, Open: h},
+	}, st
+}
+
+func ent(branch, base string) Entry {
+	return Entry{Branch: branch, Base: base, Title: branch, Queued: time.Unix(1, 0)}
+}
+
+func TestRaiseInStackOrderReevaluatingAfterEach(t *testing.T) {
+	h := &fakeHost{open: 1}
+	repo := &fakeRepo{sizes: map[string]int{"a": 10, "b": 10, "c": 10, "d": 10}}
+	// Listed out of order: b is based on a, so a goes first despite file order.
+	r, st := setup(t, h, repo, ent("b", "a"), ent("a", "main"), ent("c", "b"), ent("d", "c"))
+	res, err := r.Run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Limit 3 with 1 open: two raised, then waiting for slot.
+	if len(res.Raised) != 2 || res.Raised[0].Branch != "a" || res.Raised[1].Branch != "b" {
+		t.Fatalf("raised %+v", res.Raised)
+	}
+	f, _ := st.Load()
+	c := f.Entries[f.Find("c")]
+	if c.State != StateWaitingSlot || c.Reason == "" || !c.Raised.IsZero() {
+		t.Fatalf("c = %+v", c)
+	}
+	if len(repo.pushed) != 2 {
+		t.Fatalf("pushed %v", repo.pushed)
+	}
+}
+
+func TestRaiseOnceAcrossRuns(t *testing.T) {
+	h := &fakeHost{}
+	repo := &fakeRepo{sizes: map[string]int{"a": 10}}
+	r, _ := setup(t, h, repo, ent("a", "main"))
+	for range 2 {
+		if _, err := r.Run(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(h.created) != 1 {
+		t.Fatalf("created %d", len(h.created))
+	}
+}
+
+func TestEmptyQueueMakesNoRequest(t *testing.T) {
+	h := &fakeHost{}
+	r, _ := setup(t, h, &fakeRepo{})
+	if _, err := r.Run(context.Background()); err != nil || h.calls != 0 {
+		t.Fatalf("err=%v calls=%d", err, h.calls)
+	}
+}
+
+func TestGitHubAuthoritative(t *testing.T) {
+	h := &fakeHost{remote: map[string]Remote{"a": {Number: 7, Open: true}}}
+	r, st := setup(t, h, &fakeRepo{sizes: map[string]int{"a": 10}}, ent("a", "main"))
+	if _, err := r.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f, _ := st.Load()
+	if len(h.created) != 0 || f.Entries[0].Number != 7 || f.Entries[0].Raised.IsZero() {
+		t.Fatalf("%+v created=%d", f.Entries[0], len(h.created))
+	}
+}
+
+func TestRemotesUnavailableKeepsQueuedReportsOnce(t *testing.T) {
+	h := &fakeHost{remErr: errors.New("gh: not logged in")}
+	r, st := setup(t, h, &fakeRepo{}, ent("a", "main"))
+	res, _ := r.Run(context.Background())
+	res2, _ := r.Run(context.Background())
+	f, _ := st.Load()
+	if len(res.Causes) != 1 || len(res2.Causes) != 0 || f.Entries[0].State != StateQueued || len(h.created) != 0 {
+		t.Fatalf("%+v %+v %+v", res, res2, f.Entries[0])
+	}
+}
+
+func TestOversizedSplitsThenRaisesInOrder(t *testing.T) {
+	h := &fakeHost{}
+	repo := &fakeRepo{sizes: map[string]int{"big": 500, "big-part1": 250, "main": 0}}
+	repo.split = func(e Entry) (Split, error) {
+		a, b := e, e
+		a.Branch, a.Title = "big-part1", "t (1/2)"
+		b.Base, b.Title = "big-part1", "t (2/2)"
+		return Split{First: a, Second: b}, nil
+	}
+	r, _ := setup(t, h, repo, ent("big", "main"))
+	res, err := r.Run(context.Background())
+	if err != nil || len(res.Split) != 1 || len(res.Raised) != 2 {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if res.Raised[0].Branch != "big-part1" || res.Raised[1].Branch != "big" || res.Raised[1].Base != "big-part1" {
+		t.Fatalf("%+v", res.Raised)
+	}
+}
+
+func TestOversizedUnsplittableNeedsEngineer(t *testing.T) {
+	for name, err := range map[string]error{
+		"cannot": ErrCannotSplit{Why: "nothing passes"},
+		"model":  ErrNeedsModel,
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := &fakeHost{}
+			repo := &fakeRepo{sizes: map[string]int{"big": 500}}
+			repo.split = func(Entry) (Split, error) { return Split{}, err }
+			r, st := setup(t, h, repo, ent("big", "main"), ent("next", "big"))
+			res, _ := r.Run(context.Background())
+			f, _ := st.Load()
+			if len(h.created) != 0 || f.Entries[0].State != StateNeedsEngineer || f.Entries[0].Reason == "" {
+				t.Fatalf("%+v", f.Entries[0])
+			}
+			if (name == "model") != (len(res.Requests) == 1) {
+				t.Fatalf("requests %v", res.Requests)
+			}
+			if f.Entries[1].Reason != "waiting for base big" {
+				t.Fatalf("dependent %+v", f.Entries[1])
+			}
+		})
+	}
+}
+
+func TestHeldMarksEntries(t *testing.T) {
+	h := &fakeHost{}
+	r, st := setup(t, h, &fakeRepo{sizes: map[string]int{"a": 1}}, ent("a", "main"))
+	r.Eval.Now = at("2026-12-23 12:00")
+	if _, err := r.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f, _ := st.Load()
+	if f.Entries[0].State != StateHeld || len(h.created) != 0 {
+		t.Fatalf("%+v", f.Entries[0])
+	}
+}

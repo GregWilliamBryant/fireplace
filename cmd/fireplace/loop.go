@@ -147,6 +147,8 @@ func deliverer(out io.Writer, dir, flag string, limit int) (func(context.Context
 				Pacer:   &loop.Pacer{Read: reader.Read, Now: time.Now, Wait: loop.WaitUntil},
 				Paused:  display.Paused,
 				Warned:  display.Warned,
+				Raise:   raiser(out, dir, cfg),
+				Branch:  branchSize(dir, cfg),
 			}
 			result, runErr = engine.Run(ctx)
 		})

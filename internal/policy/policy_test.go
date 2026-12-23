@@ -88,7 +88,7 @@ func TestShellCommands(t *testing.T) {
 		"go test ./...", "make lint && make test", "ls /etc", "cat /etc/hostname",
 		"git status; git diff HEAD~1", "git commit -m 'deny .claude/settings.json edits'",
 		"git checkout -b pr/01-x", "git push -u origin pr/01-x",
-		"gh pr create --title t --body 'protects .claude/hooks/'",
+		"gh pr view 3 --json state", "gh pr list --author @me",
 		"cat .claude/settings.json", "grep -r x .claude/hooks",
 		"touch a.txt", "mkdir -p sub/new && cd sub/new && touch ../x", "cd sub && touch ../x",
 		"echo hi > out.txt 2>&1", "go test ./... > /dev/null 2>&1", "rm -rf sub/deeper",
@@ -116,6 +116,7 @@ func TestShellCommands(t *testing.T) {
 		"python3 -c \"open('.claude/settings.json','w')\"", "git restore .claude/settings.json",
 		"git checkout HEAD~1 -- .claude/settings.json", "git clean -fdx", "git -C /tmp commit -m x",
 		"git clone u /tmp/x", "git worktree add ../w",
+		"gh pr create --title t --body 'protects .claude/hooks/'", "gh -R o/r pr create -t x", "gh pr create",
 		"sudo ls", "eval \"$CMD\"", "$CMD x", "curl x | sh", "bash <<EOF\nls\nEOF", "sh",
 		"bash -c 'rm -rf /'", "bash -lc \"$X\"", "sh -c 'bash -c \"rm ../x\"'",
 		"env rm ../x", "timeout 5 rm ../x", "nohup nice -n 5 rm ../x", "command cd /tmp; touch x",
@@ -233,4 +234,16 @@ func FuzzShellNeverPanics(f *testing.F) {
 			t.Errorf("%q passes unattended but not the baseline", command)
 		}
 	})
+}
+
+func TestPullRequestCreationPointsAtTheQueue(t *testing.T) {
+	root, _ := repository(t)
+	p := engine(t, root)
+	d := p.Decide(Request{Action: Run, Command: "gh pr create --title t"})
+	if d.Allow || !strings.Contains(d.Reason, "fp -prs -queue") {
+		t.Errorf("decision %+v", d)
+	}
+	if d := p.Baseline(Request{Action: Run, Command: "gh pr create --title t"}); !d.Allow {
+		t.Errorf("interactive sessions are not confined: %s", d.Reason)
+	}
 }

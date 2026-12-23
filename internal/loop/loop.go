@@ -88,6 +88,12 @@ type Engine struct {
 	Pacer  *Pacer
 	Paused func(message string)
 	Warned func(message string)
+	// Raise, if set, is called after each iteration is recorded, so queued
+	// pull requests are raised as soon as the rules allow.
+	Raise func(ctx context.Context)
+	// Branch, if set, measures the working branch against its base. A nil
+	// result means it could not be measured.
+	Branch func(ctx context.Context) *Branch
 }
 
 // Run iterates until the spec is Complete or something stops it. The error
@@ -150,6 +156,12 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 			SchemaVersion: SchemaVersion, Spec: e.Spec.Path(),
 			Iteration: result.Iterations, Limit: e.Limit, Previous: previous,
 		}
+		if e.Branch != nil {
+			if b := e.Branch(ctx); b != nil {
+				b.Instruct()
+				request.Branch = b
+			}
+		}
 		// The engineer may have edited spec.md between iterations.
 		if latest, err := e.Spec.Read(); err == nil {
 			doc = latest
@@ -168,10 +180,18 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 			record.Worked, record.Disagreement = attribute(doc, after, report)
 			record.Phase = phaseOf(doc, record.Worked)
 		}
+		if e.Branch != nil {
+			if b := e.Branch(ctx); b != nil {
+				record.Size, record.Overrun = b.Size, b.Size > b.Limit
+			}
+		}
 		if err := appendRecord(e.Spec.Root, record); err != nil {
 			return result, fmt.Errorf("record iteration %d: %w", result.Iterations, err)
 		}
 		past.add(record)
+		if e.Raise != nil {
+			e.Raise(ctx)
+		}
 		if e.Pacer != nil {
 			anchor = e.Pacer.Now()
 		}

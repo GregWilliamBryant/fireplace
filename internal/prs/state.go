@@ -28,6 +28,11 @@ type Entry struct {
 	Queued time.Time `json:"queued"`
 	// Reason is why the entry is still waiting; empty once raised.
 	Reason string `json:"reason,omitempty"`
+	// State is one of the State constants while the entry waits; empty means
+	// not yet evaluated.
+	State string `json:"state,omitempty"`
+	// Split marks an entry produced by splitting; it is never split again.
+	Split bool `json:"split,omitempty"`
 	// Raised is when fp raised the pull request, zero while queued.
 	Raised time.Time `json:"raised,omitzero"`
 	Number int       `json:"number,omitempty"`
@@ -94,11 +99,11 @@ func (f *File) Reconcile(remote map[string]Remote, now time.Time) bool {
 		if !ok || (!r.Open && !r.Merged) {
 			continue
 		}
-		if e.Raised.IsZero() || e.Number != r.Number || e.Reason != "" {
+		if e.Raised.IsZero() || e.Number != r.Number || e.Reason != "" || e.State != "" {
 			if e.Raised.IsZero() {
 				e.Raised = now
 			}
-			e.Number, e.Reason = r.Number, ""
+			e.Number, e.Reason, e.State = r.Number, "", ""
 			changed = true
 		}
 	}
