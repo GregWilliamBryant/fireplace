@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"fireplace/internal/config"
-	"fireplace/internal/danger"
 	"fireplace/internal/event"
 	"fireplace/internal/usage"
 )
@@ -29,7 +28,7 @@ var iterationFlags = []string{
 // finish and exit. It returns the structured output matching cfg.Schema. Events
 // are passed to observe as they arrive. Cancelling ctx ends the session. Denied
 // calls are given to record, as in StartGoverned.
-func Iterate(ctx context.Context, cfg config.Config, appended, root, turn string, observe func(event.Event), record func(danger.Danger) error) (json.RawMessage, error) {
+func Iterate(ctx context.Context, cfg config.Config, appended, root, turn string, observe func(event.Event), record Recorder) (json.RawMessage, error) {
 	for _, arg := range cfg.Args {
 		if name, _, _ := strings.Cut(arg, "="); slices.Contains(iterationFlags, name) {
 			return nil, fmt.Errorf("refusing to start: config setting \"args\" contains %s, which a loop cannot use", name)

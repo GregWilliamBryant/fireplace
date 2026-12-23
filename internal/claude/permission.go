@@ -49,6 +49,12 @@ type controlResponse struct {
 	} `json:"response"`
 }
 
+// Recorder keeps the danger log: the calls denied, and the count of those checked.
+type Recorder interface {
+	Record(danger.Danger) error
+	Checked(danger.Check) error
+}
+
 // gate answers Claude's requests to use tools. It is used from one goroutine.
 type gate struct {
 	engine policy.Engine
@@ -58,8 +64,9 @@ type gate struct {
 	// about twice (hook, then permission request) is recorded once.
 	logged map[string]string
 
-	// danger, if set, records each denied call.
-	danger              func(danger.Danger) error
+	// danger, if set, records each denied call and counts every call.
+	danger              Recorder
+	counted             map[string]bool
 	root                string
 	session, transcript string
 	recorded            map[string]bool
@@ -78,14 +85,33 @@ func (g *gate) keep(id string, r policy.Request, input json.RawMessage, d policy
 		g.recorded = map[string]bool{}
 	}
 	g.recorded[key] = true
-	err := g.danger(danger.Danger{
+	g.warn("a denied call was not added to the danger log", g.danger.Record(danger.Danger{
 		Project: g.root, Session: g.session, Mode: "unattended", Tool: r.Tool,
 		Rule: d.Rule, Risk: d.Risk, Subject: r.Subject(), Input: string(input),
 		Message: d.Reason, Cwd: g.dir, Transcript: g.transcript, CallID: id,
-	})
+	}))
+}
+
+// count counts a call, once for one asked about twice.
+func (g *gate) count(id string) {
+	if g.danger == nil || g.counted[id] {
+		return
+	}
+	if id != "" {
+		if g.counted == nil {
+			g.counted = map[string]bool{}
+		}
+		g.counted[id] = true
+	}
+	g.warn("a call was not counted in the danger log",
+		g.danger.Checked(danger.Check{Project: g.root, Session: g.session, Mode: "unattended"}))
+}
+
+// warn keeps the first failure of the danger log, to be reported once.
+func (g *gate) warn(what string, err error) {
 	if err != nil && !g.warned {
 		g.warned = true
-		g.warning = "a denied call was not added to the danger log: " + err.Error()
+		g.warning = what + ": " + err.Error()
 	}
 }
 
@@ -179,6 +205,7 @@ func (g *gate) decide(tool string, input json.RawMessage, id, agent string, pars
 		if logErr := g.record(id, r, d); logErr != nil && d.Allow {
 			d = policy.Refuse(policy.RuleRecordFailed, "the decision cannot be logged: "+logErr.Error())
 		}
+		g.count(id)
 		if !d.Allow {
 			g.keep(id, r, input, d)
 			denied = &event.Denied{ID: id, Tool: tool, Target: policy.Summary(r.Subject()), Reason: d.Reason}

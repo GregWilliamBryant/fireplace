@@ -10,6 +10,18 @@ import (
 	"fireplace/internal/policy"
 )
 
+type fakeRecorder struct {
+	record func(danger.Danger) error
+	checks []danger.Check
+}
+
+func (f *fakeRecorder) Record(d danger.Danger) error { return f.record(d) }
+
+func (f *fakeRecorder) Checked(c danger.Check) error {
+	f.checks = append(f.checks, c)
+	return nil
+}
+
 func TestGateRecordsEachDenialOnce(t *testing.T) {
 	root := t.TempDir()
 	engine, err := policy.New(root, t.TempDir(), protected, nil)
@@ -18,9 +30,10 @@ func TestGateRecordsEachDenialOnce(t *testing.T) {
 	}
 	var got []danger.Danger
 	var fail error
+	rec := &fakeRecorder{record: func(d danger.Danger) error { got = append(got, d); return fail }}
 	g := &gate{
 		engine: engine, log: policy.NewLog(filepath.Join(root, "log")), dir: root, root: root,
-		danger: func(d danger.Danger) error { got = append(got, d); return fail },
+		danger: rec,
 	}
 	ask := func(line string) string {
 		reply, _, _ := g.answer([]byte(line))
@@ -31,6 +44,10 @@ func TestGateRecordsEachDenialOnce(t *testing.T) {
 	ask(`{"type":"control_request","request":{"subtype":"can_use_tool","tool_name":"Write","input":{"file_path":"/etc/x"},"tool_use_id":"t"}}`)
 	if len(got) != 1 {
 		t.Fatalf("recorded %d dangers, want 1", len(got))
+	}
+	// Both calls are counted once, the allowed one too.
+	if len(rec.checks) != 2 || rec.checks[1].Session != "s" || rec.checks[1].Mode != "unattended" {
+		t.Errorf("checks: %+v", rec.checks)
 	}
 	d := got[0]
 	if d.Project != root || d.Session != "s" || d.Transcript != "/t.jsonl" || d.CallID != "t" || d.Mode != "unattended" ||
@@ -62,9 +79,11 @@ func TestHookRecordsWhatTheGateDoesNot(t *testing.T) {
 			`"},"session_id":"s","transcript_path":"/t.jsonl","tool_use_id":"c"}`
 	}
 	var got []danger.Danger
+	rec := &fakeRecorder{}
 	run := func(input string, fail error) string {
+		rec.record = func(d danger.Danger) error { got = append(got, d); return fail }
 		var out strings.Builder
-		err := Hook(strings.NewReader(input), &out, func(d danger.Danger) error { got = append(got, d); return fail })
+		err := Hook(strings.NewReader(input), &out, rec)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -77,6 +96,9 @@ func TestHookRecordsWhatTheGateDoesNot(t *testing.T) {
 	run(denied, nil)
 	if len(got) != 1 {
 		t.Fatalf("recorded %d dangers, want 1", len(got))
+	}
+	if len(rec.checks) != 2 || rec.checks[0].Project != root || rec.checks[0].Mode != "attended" {
+		t.Errorf("checks: %+v", rec.checks)
 	}
 	d := got[0]
 	if d.Project != root || d.Session != "s" || d.Transcript != "/t.jsonl" || d.CallID != "c" || d.Mode != "attended" ||
