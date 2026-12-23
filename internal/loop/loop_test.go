@@ -26,6 +26,10 @@ const fakeClaude = "FP_TEST_FAKE_CLAUDE"
 
 // TestMain lets this test binary stand in for claude.
 func TestMain(m *testing.M) {
+	if os.Getenv(lingerTest) != "" {
+		time.Sleep(lingerFor)
+		return
+	}
 	if script := os.Getenv(fakeClaude); script != "" {
 		fake(strings.Split(script, ","), os.Args[1:])
 		return
@@ -105,6 +109,31 @@ func fake(script, args []string) {
 		fmt.Printf(`{"type":"control_request","request_id":"r","request":{"subtype":"hook_callback","input":{"tool_name":"Bash","tool_input":{"command":"sudo true"},"tool_use_id":"t","cwd":%q}}}`+"\n", cwd)
 		read()
 		report(progress)
+	case "slow-exit":
+		asked := make(chan os.Signal, 1)
+		signal.Notify(asked, syscall.SIGTERM)
+		fmt.Println(`{"type":"system","subtype":"status","status":"hanging"}`)
+		select {
+		case <-asked:
+			// Claude still has things to say while it stops its commands.
+			for range 500 {
+				fmt.Println(`{"type":"system","subtype":"status","status":"stopping"}`)
+			}
+			time.Sleep(500 * time.Millisecond)
+			record("stopped", "done")
+			os.Exit(143)
+		case <-time.After(time.Minute):
+		}
+	case "leaves-child":
+		asked := make(chan os.Signal, 1)
+		signal.Notify(asked, syscall.SIGTERM)
+		linger()
+		fmt.Println(`{"type":"system","subtype":"status","status":"hanging"}`)
+		select {
+		case <-asked:
+			os.Exit(143)
+		case <-time.After(time.Minute):
+		}
 	case "hang":
 		asked := make(chan os.Signal, 1)
 		signal.Notify(asked, syscall.SIGTERM)
@@ -312,6 +341,26 @@ func TestInterruptEndsTheSessionAndStartsNoOther(t *testing.T) {
 	// Claude is asked to stop, not killed, so it can stop what it is running.
 	if runtime.GOOS != "windows" {
 		r.lines(t, filepath.Join(r.root, "terminated"))
+	}
+}
+
+func TestInterruptWaitsForClaudeToExit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("claude is killed at once")
+	}
+	r := prepare(t, "slow-exit", 5)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r.observe = func(e event.Event) {
+		if s, ok := e.(event.StatusChanged); ok && s.State == "hanging" {
+			cancel()
+		}
+	}
+	if _, err := r.engine.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(r.root, "stopped")); err != nil {
+		t.Errorf("the run ended while claude was still stopping: %v", err)
 	}
 }
 
