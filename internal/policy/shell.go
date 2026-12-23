@@ -223,6 +223,7 @@ func (s *shell) redirect(r *syntax.Redirect, at dirs) {
 func (s *shell) output(w word, at dirs) {
 	if w.known && w.text != "" {
 		s.credential(w, at)
+		s.disk(w)
 	}
 	s.target(w, at, false)
 }
@@ -366,15 +367,49 @@ func (s *shell) call(c *syntax.CallExpr, redirects []*syntax.Redirect, at dirs) 
 	if len(words) == 0 {
 		return at, at
 	}
-	if slices.Contains(shells, baseName(words[0].text)) && len(operandsOf(words[1:], "-o -O")) == 0 {
+	if readsProgramFromInput(words) {
 		for _, r := range redirects {
-			if (r.Op == syntax.RdrIn || r.Op == syntax.WordHdoc) && s.word(r.Word).downloaded {
-				s.forbid(unseenDownload)
+			switch r.Op {
+			case syntax.RdrIn:
+				if s.word(r.Word).downloaded {
+					s.forbid(unseenDownload)
+				}
+			case syntax.WordHdoc:
+				s.input(s.word(r.Word), at)
+			case syntax.Hdoc, syntax.DashHdoc:
+				s.input(s.word(r.Hdoc), at)
 			}
 		}
 	}
 	piped := len(redirects) == 0
 	return s.run(words, piped, at)
+}
+
+// readsProgramFromInput reports a shell, possibly behind a wrapper such as env,
+// that is given no script to run.
+func readsProgramFromInput(words []word) bool {
+	isShell := func(w word) bool { return slices.Contains(shells, baseName(w.text)) }
+	i := 0
+	name := baseName(words[0].text)
+	if _, wrapped := wrappers[name]; wrapped || name == "sudo" || name == "doas" {
+		i = max(slices.IndexFunc(words, isShell), 0)
+	}
+	if !isShell(words[i]) {
+		return false
+	}
+	args := words[i+1:]
+	return len(operandsOf(args, "-o -O")) == 0 || hasFlag(args, 's', "")
+}
+
+// input checks text that a here document or here string gives a shell to run.
+// Parts only the outer shell could fill in are left unidentified.
+func (s *shell) input(program word, at dirs) {
+	if program.downloaded {
+		s.forbid(unseenDownload)
+	}
+	s.depth++
+	s.script(program.text, at)
+	s.depth--
 }
 
 // changeDirectory follows cd. A target that does not exist yet leaves the
