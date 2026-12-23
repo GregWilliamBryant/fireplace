@@ -1,0 +1,187 @@
+package prs
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"fireplace/internal/config"
+)
+
+// Host is GitHub as the raiser needs it.
+type Host interface {
+	Open
+	Remotes(ctx context.Context) (map[string]Remote, error)
+	Create(ctx context.Context, e Entry) (int, error)
+}
+
+// Repo is git as the raiser needs it.
+type Repo interface {
+	Size(ctx context.Context, from, to string, exclude []string) (int, error)
+	SplitEntry(ctx context.Context, e Entry, size config.Size, verify Verifier) (Split, error)
+	Push(ctx context.Context, branch string) error
+}
+
+// Raiser raises queued entries when the rules allow.
+type Raiser struct {
+	Store  Store
+	Eval   *Evaluator
+	Host   Host
+	Repo   Repo
+	Size   config.Size
+	Verify Verifier
+	Now    func() time.Time
+
+	reported string
+}
+
+// Result reports one evaluation.
+type Result struct {
+	// Raised are the entries raised, in order, with their numbers set.
+	Raised []Entry
+	// Split are the branches that were split.
+	Split []string
+	// Requests are splits that need a model request; none is made here.
+	Requests []string
+	// Causes are undeterminable inputs, each reported once per Raiser.
+	Causes []string
+}
+
+func (r *Raiser) cause(res *Result, c string) {
+	if c == "" || c == r.reported {
+		return
+	}
+	r.reported = c
+	res.Causes = append(res.Causes, c)
+}
+
+func wait(e *Entry, state, reason string) { e.State, e.Reason = state, reason }
+
+// Run evaluates the queue now, holding the state lock throughout so that each
+// entry is raised at most once, and raises the oldest raisable entry while
+// the rules allow, re-evaluating after each. An empty queue makes no gh
+// request. It never merges and never force-pushes.
+func (r *Raiser) Run(ctx context.Context) (Result, error) {
+	var res Result
+	err := r.Store.Update(func(f *File) error {
+		if len(f.Pending()) == 0 {
+			return nil
+		}
+		remote, err := r.Host.Remotes(ctx)
+		if err != nil {
+			r.cause(&res, err.Error())
+			for i := range f.Entries {
+				if e := &f.Entries[i]; e.Raised.IsZero() && e.State != StateNeedsEngineer {
+					wait(e, StateQueued, "review state unknown")
+				}
+			}
+			return nil
+		}
+		f.Reconcile(remote, r.Now())
+		for r.step(ctx, f, &res) {
+		}
+		return nil
+	})
+	return res, err
+}
+
+// step does one evaluation and reports whether to go round again.
+func (r *Raiser) step(ctx context.Context, f *File, res *Result) bool {
+	pending := f.Pending()
+	v := r.Eval.Evaluate(ctx, len(pending))
+	r.cause(res, v.Cause)
+	if !v.Allowed {
+		for i := range f.Entries {
+			if e := &f.Entries[i]; e.Raised.IsZero() && e.State != StateNeedsEngineer {
+				wait(e, v.State, v.Reason)
+			}
+		}
+		return false
+	}
+	i := r.next(f)
+	if i < 0 {
+		return false
+	}
+	e := &f.Entries[i]
+	size, err := r.Repo.Size(ctx, e.Base, e.Branch, r.Size.Exclude)
+	if err != nil {
+		r.cause(res, err.Error())
+		wait(e, StateQueued, "size unknown")
+		return false
+	}
+	if !e.Split && !Within(size, r.Size) {
+		return r.split(ctx, f, i, size, res)
+	}
+	if err := r.Repo.Push(ctx, e.Branch); err != nil {
+		r.cause(res, err.Error())
+		wait(e, StateQueued, "push failed")
+		return false
+	}
+	n, err := r.Host.Create(ctx, *e)
+	if err != nil {
+		r.cause(res, err.Error())
+		wait(e, StateQueued, "pull request not created")
+		return false
+	}
+	e.Raised, e.Number, e.Reason, e.State = r.Now(), n, "", ""
+	res.Raised = append(res.Raised, *e)
+	return true
+}
+
+// next returns the oldest pending entry that may be raised now, marking those
+// that wait for their base, or -1.
+func (r *Raiser) next(f *File) int {
+	queued := map[string]bool{}
+	for _, e := range f.Pending() {
+		queued[e.Branch] = true
+	}
+	pick := -1
+	for i := range f.Entries {
+		e := &f.Entries[i]
+		if !e.Raised.IsZero() || e.State == StateNeedsEngineer {
+			continue
+		}
+		if queued[e.Base] {
+			wait(e, StateQueued, "waiting for base "+e.Base)
+			continue
+		}
+		if pick < 0 {
+			pick = i
+		} else {
+			wait(e, StateQueued, "waiting for older entry")
+		}
+	}
+	return pick
+}
+
+func (r *Raiser) split(ctx context.Context, f *File, i, size int, res *Result) bool {
+	e := &f.Entries[i]
+	s, err := r.Repo.SplitEntry(ctx, *e, r.Size, r.Verify)
+	var cannot ErrCannotSplit
+	switch {
+	case err == nil:
+		first, second := s.First, s.Second
+		first.Split, second.Split = true, true
+		first.Queued, second.Queued = e.Queued, e.Queued
+		wait(&first, StateQueued, "split from "+e.Branch)
+		wait(&second, StateQueued, "split from "+e.Branch)
+		out := append([]Entry{}, f.Entries[:i]...)
+		out = append(out, first, second)
+		f.Entries = append(out, f.Entries[i+1:]...)
+		res.Split = append(res.Split, second.Branch)
+		return true
+	case errors.Is(err, ErrNeedsModel):
+		msg := fmt.Sprintf("%d lines exceeds the limit %d; splitting needs a model request, not made", size, r.Size.Limit())
+		wait(e, StateNeedsEngineer, msg)
+		res.Requests = append(res.Requests, e.Branch+": "+msg)
+		return true
+	case errors.As(err, &cannot):
+		wait(e, StateNeedsEngineer, fmt.Sprintf("%d lines exceeds the limit %d; %s", size, r.Size.Limit(), cannot.Why))
+		return true
+	default:
+		r.cause(res, err.Error())
+		wait(e, StateQueued, "split failed")
+		return false
+	}
+}

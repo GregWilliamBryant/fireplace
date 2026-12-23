@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -113,4 +114,47 @@ func runGH(ctx context.Context, args ...string) ([]byte, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// Remotes lists the current user's pull requests in any state, keyed by head
+// branch, so GitHub can be authoritative over the state file.
+func (g GH) Remotes(ctx context.Context) (map[string]Remote, error) {
+	out, err := g.run(ctx, "pr", "list", "--author", "@me", "--state", "all", "--limit", "1000", "--json", "number,headRefName,state")
+	if err != nil {
+		return nil, fmt.Errorf("gh pr list: %w", err)
+	}
+	var list []struct {
+		Number int    `json:"number"`
+		Head   string `json:"headRefName"`
+		State  string `json:"state"`
+	}
+	if err := json.Unmarshal(out, &list); err != nil {
+		return nil, fmt.Errorf("gh pr list: unreadable output: %w", err)
+	}
+	m := make(map[string]Remote, len(list))
+	for _, p := range list {
+		m[p.Head] = Remote{Number: p.Number, Open: p.State == "OPEN", Merged: p.State == "MERGED"}
+	}
+	return m, nil
+}
+
+// Create opens the pull request for e and returns its number.
+func (g GH) Create(ctx context.Context, e Entry) (int, error) {
+	out, err := g.run(ctx, "pr", "create", "--base", e.Base, "--head", e.Branch, "--title", e.Title, "--body", e.Body)
+	if err != nil {
+		return 0, fmt.Errorf("gh pr create: %w", err)
+	}
+	url := strings.TrimSpace(string(out))
+	n, err := strconv.Atoi(url[strings.LastIndex(url, "/")+1:])
+	if err != nil {
+		return 0, fmt.Errorf("gh pr create: no pull request number in %q", url)
+	}
+	return n, nil
+}
+
+func (g GH) run(ctx context.Context, args ...string) ([]byte, error) {
+	if g.Run != nil {
+		return g.Run(ctx, args...)
+	}
+	return runGH(ctx, args...)
 }

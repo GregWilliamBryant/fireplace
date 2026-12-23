@@ -27,6 +27,7 @@ const synopsis = `usage: fp [flags] [message]
        fp -spec name [-iterations n]    loop over a spec until it is Complete (unattended)
        fp -auto [-dry-run] [-iterations n]
                                         run eligible specs one after another (unattended)
+       fp -prs -raise                   evaluate the pull request queue now and raise what the rules allow
        fp -specs                        list the specs in .local/specs, unfinished first
        fp [flags] init [-claude path]   prepare this folder, add the safety baseline and check claude
        fp [flags] test                  check claude is available
@@ -87,6 +88,8 @@ func run(args []string) error {
 	auto := flags.Bool("auto", false, "run eligible specs one after another until none is left")
 	dryRun := flags.Bool("dry-run", false, "with -auto, show the order and the specs skipped, and start nothing")
 	list := flags.Bool("specs", false, "list the specs in .local/specs with their state and tasks done")
+	prsFlag := flags.Bool("prs", false, "work on the pull request queue (with -raise: evaluate it now and raise what the rules allow)")
+	raise := flags.Bool("raise", false, "with -prs, evaluate the queue now and raise what the rules allow")
 	flags.Usage = func() {
 		_, _ = fmt.Fprintln(flags.Output(), synopsis)
 		flags.PrintDefaults()
@@ -106,6 +109,12 @@ func run(args []string) error {
 	switch {
 	case trailingSpec:
 		return usageError(flags, "-spec, -specs, -auto and -dry-run go before any message, or after -- to be part of it")
+	case *raise && !*prsFlag:
+		return usageError(flags, "-raise applies only with -prs")
+	case *prsFlag && (len(rest) > 0 || given["mode"] || given["spec"] || given["iterations"] || given["auto"] || given["dry-run"] || *list || !*raise):
+		return usageError(flags, "-prs takes -raise and nothing else")
+	case *prsFlag:
+		return raiseNow(ctx, os.Stdout, dir)
 	case *list && (len(rest) > 0 || given["mode"] || given["spec"] || given["iterations"] || given["auto"] || given["dry-run"]):
 		return usageError(flags, "-specs takes no message, command or other flag")
 	case *list:

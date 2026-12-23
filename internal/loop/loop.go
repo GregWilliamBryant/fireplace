@@ -88,6 +88,9 @@ type Engine struct {
 	Pacer  *Pacer
 	Paused func(message string)
 	Warned func(message string)
+	// Raise, if set, is called after each iteration is recorded, so queued
+	// pull requests are raised as soon as the rules allow.
+	Raise func(ctx context.Context)
 }
 
 // Run iterates until the spec is Complete or something stops it. The error
@@ -172,6 +175,9 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 			return result, fmt.Errorf("record iteration %d: %w", result.Iterations, err)
 		}
 		past.add(record)
+		if e.Raise != nil {
+			e.Raise(ctx)
+		}
 		if e.Pacer != nil {
 			anchor = e.Pacer.Now()
 		}

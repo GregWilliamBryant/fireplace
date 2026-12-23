@@ -414,3 +414,17 @@ func TestFindKeepsTheNameInsideTheSpecsFolder(t *testing.T) {
 		t.Errorf("absent: %v", err)
 	}
 }
+
+func TestRaiseRunsAfterEachRecordedIteration(t *testing.T) {
+	r := prepare(t, "progress,complete", 5)
+	calls := 0
+	r.engine.Raise = func(context.Context) {
+		calls++
+	}
+	if _, err := r.engine.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 {
+		t.Errorf("raise ran %d times, want 2", calls)
+	}
+}

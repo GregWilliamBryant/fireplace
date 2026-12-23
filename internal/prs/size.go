@@ -172,3 +172,9 @@ func (g Git) SplitEntry(ctx context.Context, e Entry, size config.Size, verify V
 	}
 	return Split{}, ErrCannotSplit{Why: why}
 }
+
+// Push publishes branch to origin without force.
+func (g Git) Push(ctx context.Context, branch string) error {
+	_, err := g.run(ctx, "push", "origin", branch)
+	return err
+}
