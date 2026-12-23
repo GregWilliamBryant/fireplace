@@ -51,6 +51,9 @@ func (r Request) Subject() string {
 type Decision struct {
 	Allow  bool
 	Reason string
+	// Rule and Risk classify a denial; both are empty on an allow.
+	Rule RuleID
+	Risk Risk
 }
 
 func allow() Decision { return Decision{Allow: true, Reason: "allowed by policy"} }
