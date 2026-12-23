@@ -116,7 +116,7 @@ func TestShellCommands(t *testing.T) {
 		"python3 -c \"open('.claude/settings.json','w')\"", "git restore .claude/settings.json",
 		"git checkout HEAD~1 -- .claude/settings.json", "git clean -fdx", "git -C /tmp commit -m x",
 		"git clone u /tmp/x", "git worktree add ../w",
-		"gh pr create --title t --body 'protects .claude/hooks/'", "gh -R o/r pr create -t x", "gh pr create",
+		"git add -f .local/specs/x/spec.md", "git add --force .", "git -C . add -Af x", "gh pr create --title t --body 'protects .claude/hooks/'", "gh -R o/r pr create -t x", "gh pr create",
 		"sudo ls", "eval \"$CMD\"", "$CMD x", "curl x | sh", "bash <<EOF\nls\nEOF", "sh",
 		"bash -c 'rm -rf /'", "bash -lc \"$X\"", "sh -c 'bash -c \"rm ../x\"'",
 		"env rm ../x", "timeout 5 rm ../x", "nohup nice -n 5 rm ../x", "command cd /tmp; touch x",
@@ -244,6 +244,21 @@ func TestPullRequestCreationPointsAtTheQueue(t *testing.T) {
 		t.Errorf("decision %+v", d)
 	}
 	if d := p.Baseline(Request{Action: Run, Command: "gh pr create --title t"}); !d.Allow {
+		t.Errorf("interactive sessions are not confined: %s", d.Reason)
+	}
+}
+
+func TestForcedAddIsDeniedUnattendedOnly(t *testing.T) {
+	root, _ := repository(t)
+	p := engine(t, root)
+	d := p.Decide(Request{Action: Run, Command: "git add -f .local/x"})
+	if d.Allow || !strings.Contains(d.Reason, "git add --force") {
+		t.Errorf("decision %+v", d)
+	}
+	if d := p.Decide(Request{Action: Run, Command: "git add main.go"}); !d.Allow {
+		t.Errorf("an ordinary add is denied: %s", d.Reason)
+	}
+	if d := p.Baseline(Request{Action: Run, Command: "git add -f x"}); !d.Allow {
 		t.Errorf("interactive sessions are not confined: %s", d.Reason)
 	}
 }

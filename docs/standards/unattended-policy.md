@@ -24,6 +24,8 @@ Everything in the [safety baseline](safety-baseline.md), and:
   assigned plain literals earlier in the same command, or looping over them
   (`out=.local/x; make > $out`): every path it may write is checked. Anything
   `internal/policy/variables.go` does not model leaves the target unknown.
+- `git add --force` (`-f`), which stages files the repository ignores, such as
+  `.local`. Interactive sessions are not affected.
 - Sub-agents starting sub-agents, isolated (worktree or remote) sub-agents, and
   questions to the user.
 - Any tool the adapter does not list, including every MCP tool.
