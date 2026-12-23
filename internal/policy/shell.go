@@ -20,9 +20,10 @@ const (
 
 // word is a shell word as far as it can be known without running anything.
 type word struct {
-	text  string
-	known bool // no expansion that only the shell could perform
-	glob  bool // contains unquoted pattern characters
+	text   string
+	source string // as written, when not known
+	known  bool   // no expansion that only the shell could perform
+	glob   bool   // contains unquoted pattern characters
 	// downloaded means the word holds what curl or wget fetched.
 	downloaded bool
 }
@@ -52,6 +53,8 @@ type shell struct {
 	branch  string // switched to earlier in the command
 	depth   int
 	denial  *Decision
+	// targets are the paths that redirections through variables may write.
+	targets map[*syntax.Redirect][]string
 }
 
 func (p *Policy) command(r Request, confine bool) Decision {
@@ -96,6 +99,11 @@ func (s *shell) script(source string, at dirs) {
 	if err != nil {
 		s.forbid("the command cannot be parsed, so it cannot be checked: %v", err)
 		return
+	}
+	if s.confine {
+		outer := s.targets
+		s.targets = redirectTargets(file)
+		defer func() { s.targets = outer }()
 	}
 	s.statements(file.Stmts, at)
 }
@@ -211,7 +219,14 @@ func (s *shell) redirect(r *syntax.Redirect, at dirs) {
 			s.credential(w, at)
 		}
 	case syntax.RdrOut, syntax.AppOut, syntax.ClbOut, syntax.RdrAll, syntax.AppAll, syntax.RdrInOut:
-		s.output(s.word(r.Word), at)
+		w := s.word(r.Word)
+		if paths, ok := s.targets[r]; ok && !w.known {
+			for _, path := range paths {
+				s.output(word{text: path, known: true}, at)
+			}
+			return
+		}
+		s.output(w, at)
 	case syntax.DplOut:
 		if w := s.word(r.Word); w.text != "-" && strings.Trim(w.text, "0123456789") != "" {
 			s.output(w, at)
@@ -298,6 +313,12 @@ func (s *shell) expand(w *syntax.Word, escapes string) word {
 	}
 	parts(w.Parts, escapes)
 	out.text = b.String()
+	if !out.known {
+		var src strings.Builder
+		if syntax.NewPrinter().Print(&src, w) == nil {
+			out.source = src.String()
+		}
+	}
 	return out
 }
 
@@ -318,6 +339,9 @@ func unescape(text, escapes string) string {
 	return b.String()
 }
 
+// fromXargs stands for the arguments xargs reads from its input.
+const fromXargs = "(from xargs)"
+
 var devices = []string{"/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"}
 
 // target denies unless every directory the shell may be in puts w inside the
@@ -331,7 +355,13 @@ func (s *shell) target(w word, at dirs, destructive bool) {
 		return
 	}
 	if !w.known || w.text == "" {
-		s.deny("cannot tell where this command writes (%q); use a literal path", w.text)
+		if w.text == fromXargs {
+			s.deny("xargs would write to files named by its input, which cannot be checked; list the files first, then run the command without xargs, naming them")
+		} else if w.source != "" {
+			s.deny("cannot tell where this command writes: the value of %s is not known until it runs; use a literal path", w.source)
+		} else {
+			s.deny("cannot tell where this command writes (%q); use a literal path", w.text)
+		}
 		return
 	}
 	for dir := range at {
