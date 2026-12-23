@@ -16,9 +16,12 @@ import (
 // exitGrace is how long claude has to exit after its result before it is ended.
 const exitGrace = time.Minute
 
-// iterationFlags would replace the schema fp asks for, or continue an earlier
-// session when each iteration must be a new one.
-var iterationFlags = []string{"--json-schema", "--continue", "-c", "--resume", "-r", "--session-id", "--fork-session"}
+// iterationFlags would replace the schema or the iteration prompt fp passes, or
+// continue an earlier session when each iteration must be a new one.
+var iterationFlags = []string{
+	"--json-schema", "--append-system-prompt", "--append-system-prompt-file",
+	"--continue", "-c", "--resume", "-r", "--session-id", "--fork-session",
+}
 
 // Iterate sends one turn to a new governed session and waits for claude to
 // finish and exit. It returns the structured output matching cfg.Schema. Events

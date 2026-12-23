@@ -1,7 +1,9 @@
 package claude
 
 import (
+	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"fireplace/internal/config"
@@ -38,6 +40,18 @@ func TestWithoutModel(t *testing.T) {
 	}
 	if kept, removed := WithoutModel([]string{"--verbose"}); removed || len(kept) != 1 {
 		t.Errorf("kept %q, removed %v", kept, removed)
+	}
+}
+
+func TestLoopRefusesArgsThatReplaceItsOwn(t *testing.T) {
+	for _, arg := range []string{"--append-system-prompt", "--append-system-prompt-file=x", "--json-schema", "--resume"} {
+		cfg := config.Default("claude")
+		cfg.Args = []string{arg}
+		_, err := Iterate(context.Background(), cfg, "", t.TempDir(), "", nil)
+		name, _, _ := strings.Cut(arg, "=")
+		if err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: %v", arg, err)
+		}
 	}
 }
 
