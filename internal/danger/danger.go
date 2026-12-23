@@ -16,6 +16,7 @@ import (
 
 const (
 	maxSummary = 200
+	maxDetail  = 1 << 20
 )
 
 // Danger is one denied call. Spec, Iteration and Task are set during a spec loop.
@@ -55,6 +56,7 @@ type Detail struct {
 	Cwd        string `json:"cwd"`
 	Transcript string `json:"transcript,omitempty"`
 	CallID     string `json:"call_id,omitempty"`
+	Truncated  bool   `json:"truncated,omitempty"`
 }
 
 // Store is a directory holding index.jsonl and the detail files.
@@ -82,7 +84,7 @@ func (s Store) Record(d Danger) error {
 	session := fileName(d.Session)
 	rel := filepath.Join("sessions", session, id+".json")
 
-	detail, err := json.Marshal(Detail{
+	detail, err := encode(Detail{
 		ID: id, Input: d.Input, Message: d.Message, Cwd: d.Cwd,
 		Transcript: d.Transcript, CallID: d.CallID,
 	})
@@ -125,6 +127,27 @@ func write(path string, flag int, data []byte) error {
 		err = closeErr
 	}
 	return err
+}
+
+// encode cuts the longer of the input and the message until the record fits.
+func encode(d Detail) ([]byte, error) {
+	for {
+		data, err := json.Marshal(d)
+		if err != nil || len(data) <= maxDetail {
+			return data, err
+		}
+		field := &d.Input
+		if len(d.Message) > len(d.Input) {
+			field = &d.Message
+		}
+		if *field == "" {
+			return nil, fmt.Errorf("danger detail exceeds %d bytes", maxDetail)
+		}
+		// In proportion, as escaping makes the record longer than its fields.
+		keep := int(int64(len(*field)) * (maxDetail - 1024) / int64(len(data)))
+		*field = strings.ToValidUTF8((*field)[:keep], "")
+		d.Truncated = true
+	}
 }
 
 // summary names the rule and what was run, without the input or the message.
