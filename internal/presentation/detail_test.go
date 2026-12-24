@@ -76,3 +76,14 @@ func TestIterationTableMarksHitRateDrop(t *testing.T) {
 		t.Fatalf("want 80%% hit and a dash for missing usage:\n%s", strings.Join(lines, "\n"))
 	}
 }
+
+func TestBrowserStaysOpenAndQuits(t *testing.T) {
+	b := newBrowser([]loop.Record{{Iteration: 1}, {Iteration: 2}})
+	m, _ := b.Update(tea.KeyMsg{Type: tea.KeyRight})
+	if got := m.(browser).detail.page; got != 1 {
+		t.Fatalf("page = %d, want 1", got)
+	}
+	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")}); cmd == nil {
+		t.Fatal("q did not quit")
+	}
+}
