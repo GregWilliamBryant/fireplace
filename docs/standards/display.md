@@ -49,3 +49,34 @@ hue alone.
   are kept.
 - Height is uncapped; the terminal scrolls.
 - Non-terminal output is plain text without colour.
+
+## Context and cache meter
+
+- The status bar shows one meter while a session or spec loop runs: context size
+  as a share of the model's context window, a bar split into cache-read,
+  cache-write and uncached tokens, and the hit rate (cache-read share of context)
+  for the latest model call. Before usage is reported it says it is waiting; on a
+  narrow terminal it shows text percentages only.
+- Cache-read, cache-write and uncached are distinguished by text or pattern as
+  well as colour.
+- The cache boundary and totals are exact, as reported by Claude.
+
+## Detail mode
+
+- In a spec loop on a terminal, `c` opens detail mode and `c` or `Esc` closes it;
+  the loop keeps running. `fp -detail` browses the recorded iterations
+  (`loop.jsonl`) after a loop has ended. Neither is offered off a terminal.
+- Keys: `←`/`→` change page (cycling), `↑`/`↓` choose the iteration, `PgUp`/`PgDn`
+  scroll.
+- Pages: iteration table (marks a hit-rate drop), context map (vertical bar
+  shaded by cache state, parts listed in order, split where a part straddles the
+  boundary), iteration comparison (reused, added and changed tokens; first
+  differing part when the cached prefix shrank).
+
+## Estimate caveat
+
+Claude reports only totals. Per-part sizes come from the session transcript
+(found through the session id recorded per iteration) and are estimates, marked
+as such. An unreadable transcript gives exact totals and "parts unavailable".
+Transcript content is shown only on the terminal and never written elsewhere. No
+model request is made.
