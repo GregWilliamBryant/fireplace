@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"sort"
 	"time"
 )
 
@@ -88,6 +89,10 @@ func List(ctx context.Context, s Store, l Lister, now time.Time) (Listing, error
 		}
 		res.Rows = append(res.Rows, Row{Ref: e.Branch, Title: e.Title, State: state, Age: now.Sub(e.Queued), Reason: e.Reason})
 	}
+	// Entries that need an engineer come first: they block what is stacked on them.
+	sort.SliceStable(res.Rows, func(i, j int) bool {
+		return res.Rows[i].State == StateNeedsEngineer && res.Rows[j].State != StateNeedsEngineer
+	})
 	return res, nil
 }
 

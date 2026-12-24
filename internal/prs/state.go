@@ -33,6 +33,8 @@ type Entry struct {
 	State string `json:"state,omitempty"`
 	// Split marks an entry produced by splitting; it is never split again.
 	Split bool `json:"split,omitempty"`
+	// Failures counts consecutive failed attempts to raise the entry.
+	Failures int `json:"failures,omitempty"`
 	// Raised is when fp raised the pull request, zero while queued.
 	Raised time.Time `json:"raised,omitzero"`
 	Number int       `json:"number,omitempty"`
@@ -131,6 +133,15 @@ func (f *File) retarget(remote map[string]Remote) bool {
 		}
 	}
 	return changed
+}
+
+// Retry lets entries that gave up after repeated failures be tried again.
+func (f *File) Retry() {
+	for i := range f.Entries {
+		if e := &f.Entries[i]; e.Raised.IsZero() && e.Failures > 0 && e.State == StateNeedsEngineer {
+			e.Failures, e.State = 0, StateQueued
+		}
+	}
 }
 
 // Store is the state file at Path.
