@@ -18,27 +18,25 @@ import (
 // Header is where a loop stands as one line, cut to width. A width of 0 means no
 // limit.
 func Header(s loop.Status, width int) string {
-	parts := []string{"no task"}
+	activity := []string{"no task"}
 	if s.Task != "" {
-		parts = []string{Plain(s.Task)}
+		activity = []string{Plain(s.Task)}
 	}
-	parts = append(parts, fmt.Sprintf("iteration %d/%d", s.Iteration, s.Limit))
+	activity = append(activity, fmt.Sprintf("iteration %d/%d", s.Iteration, s.Limit))
+	times := []string{"spec " + elapsed(s.SpecElapsed)}
 	if s.Task != "" {
-		parts = append(parts, fmt.Sprintf("attempt %d", s.Attempts), "task "+elapsed(s.TaskElapsed))
+		activity = append(activity, fmt.Sprintf("attempt %d", s.Attempts))
+		times = append([]string{"task " + elapsed(s.TaskElapsed)}, times...)
 	}
-	parts = append(parts, "spec "+elapsed(s.SpecElapsed))
-	segments := []segment{
-		{"◆ " + Plain(s.Spec), lipgloss.NewStyle().Foreground(accent)},
-		{" · " + strings.Join(parts, " · "), mutedStyle},
+	zones := []zone{
+		{text("◆ "+Plain(s.Spec), lipgloss.NewStyle().Foreground(accent)), 0},
+		{text(strings.Join(activity, " · "), mutedStyle), 0},
+		{text(strings.Join(times, " · "), mutedStyle), 1},
 	}
-	if width > 0 {
-		segments = clip(segments, width)
+	if width <= 0 {
+		width = 1 << 20
 	}
-	var out strings.Builder
-	for _, segment := range segments {
-		out.WriteString(segment.style.Render(segment.text))
-	}
-	return out.String()
+	return statusBar(zones, width)
 }
 
 // LoopDisplay shows a loop as it runs.
