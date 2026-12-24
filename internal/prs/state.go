@@ -107,6 +107,29 @@ func (f *File) Reconcile(remote map[string]Remote, now time.Time) bool {
 			changed = true
 		}
 	}
+	return f.retarget(remote) || changed
+}
+
+// retarget moves each unraised entry whose base branch has been merged onto the
+// base that branch was merged into. GitHub deletes a merged branch, and a pull
+// request cannot be created against a branch that no longer exists.
+func (f *File) retarget(remote map[string]Remote) bool {
+	changed := false
+	for i := range f.Entries {
+		e := &f.Entries[i]
+		if !e.Raised.IsZero() {
+			continue
+		}
+		// The bound stops a cycle in a hand-edited file.
+		for range len(f.Entries) {
+			j := f.Find(e.Base)
+			if j < 0 || !remote[e.Base].Merged {
+				break
+			}
+			e.Base = f.Entries[j].Base
+			changed = true
+		}
+	}
 	return changed
 }
 

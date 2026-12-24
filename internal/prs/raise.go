@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"fireplace/internal/config"
@@ -54,6 +55,16 @@ func (r *Raiser) cause(res *Result, c string) {
 	}
 	r.reported = c
 	res.Causes = append(res.Causes, c)
+}
+
+// short is an error as one line of at most 200 characters, so that the queue
+// keeps why an entry could not be raised.
+func short(err error) string {
+	s := strings.Join(strings.Fields(err.Error()), " ")
+	if r := []rune(s); len(r) > 200 {
+		s = string(r[:199]) + "…"
+	}
+	return s
 }
 
 func wait(e *Entry, state, reason string) { e.State, e.Reason = state, reason }
@@ -107,7 +118,7 @@ func (r *Raiser) step(ctx context.Context, f *File, res *Result) bool {
 	size, err := r.Repo.Size(ctx, e.Base, e.Branch, r.Size.Exclude)
 	if err != nil {
 		r.cause(res, err.Error())
-		wait(e, StateQueued, "size unknown")
+		wait(e, StateQueued, "size unknown: "+short(err))
 		return false
 	}
 	if !e.Split && !Within(size, r.Size) {
@@ -115,13 +126,13 @@ func (r *Raiser) step(ctx context.Context, f *File, res *Result) bool {
 	}
 	if err := r.Repo.Push(ctx, e.Branch); err != nil {
 		r.cause(res, err.Error())
-		wait(e, StateQueued, "push failed")
+		wait(e, StateQueued, "push failed: "+short(err))
 		return false
 	}
 	n, err := r.Host.Create(ctx, *e)
 	if err != nil {
 		r.cause(res, err.Error())
-		wait(e, StateQueued, "pull request not created")
+		wait(e, StateQueued, "pull request not created: "+short(err))
 		return false
 	}
 	e.Raised, e.Number, e.Reason, e.State = r.Now(), n, "", ""

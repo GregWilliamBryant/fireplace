@@ -15,6 +15,7 @@ type fakeHost struct {
 	remErr  error
 	created []Entry
 	calls   int
+	failNew error
 }
 
 func (h *fakeHost) OpenCount(context.Context) (int, error) { h.calls++; return h.open, nil }
@@ -24,6 +25,9 @@ func (h *fakeHost) Remotes(context.Context) (map[string]Remote, error) {
 }
 func (h *fakeHost) Create(_ context.Context, e Entry) (int, error) {
 	h.calls++
+	if h.failNew != nil {
+		return 0, h.failNew
+	}
 	h.created = append(h.created, e)
 	h.open++
 	return 100 + len(h.created), nil
@@ -186,5 +190,36 @@ func TestHeldMarksEntries(t *testing.T) {
 	f, _ := st.Load()
 	if f.Entries[0].State != StateHeld || len(h.created) != 0 {
 		t.Fatalf("%+v", f.Entries[0])
+	}
+}
+
+func TestFailedCreateKeepsItsCause(t *testing.T) {
+	h := &fakeHost{failNew: errors.New("gh pr create: exit status 1: GraphQL: base\nbranch is invalid")}
+	r, st := setup(t, h, &fakeRepo{sizes: map[string]int{"a": 10}}, ent("a", "main"))
+	if _, err := r.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f, _ := st.Load()
+	got := f.Entries[f.Find("a")].Reason
+	if want := "pull request not created: gh pr create: exit status 1: GraphQL: base branch is invalid"; got != want {
+		t.Fatalf("reason %q, want %q", got, want)
+	}
+}
+
+func TestMergedBaseIsRetargetedToWhereItWasMerged(t *testing.T) {
+	h := &fakeHost{remote: map[string]Remote{"a": {Number: 1, Merged: true}, "b": {Number: 2, Merged: true}}}
+	repo := &fakeRepo{sizes: map[string]int{"c": 10}}
+	// a was merged into main, b (based on a) into a's place, and c is based on b.
+	a, b, c := ent("a", "main"), ent("b", "a"), ent("c", "b")
+	r, st := setup(t, h, repo, a, b, c)
+	if _, err := r.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.created) != 1 || h.created[0].Branch != "c" || h.created[0].Base != "main" {
+		t.Fatalf("created %+v", h.created)
+	}
+	f, _ := st.Load()
+	if got := f.Entries[f.Find("c")].Base; got != "main" {
+		t.Fatalf("base %q", got)
 	}
 }
