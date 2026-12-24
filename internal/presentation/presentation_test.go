@@ -45,13 +45,13 @@ func TestLongRunningCommandStaysActive(t *testing.T) {
 	s.call("b", "Bash", "command", "go test ./...")
 	s.wait(5 * time.Minute)
 	view := s.view()
-	for _, want := range []string{"Running command", "5m00s", "go test ./..."} {
+	for _, want := range []string{"Running `go test ./...`", "5m00s", "go test ./..."} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("want %q:\n%s", want, view)
 		}
 	}
 	s.returns("b", "ok  pkg\nok  other\nPASS", false)
-	if view := s.view(); !strings.Contains(view, "PASS") || !strings.Contains(view, "Ran command") {
+	if view := s.view(); !strings.Contains(view, "PASS") || !strings.Contains(view, "Ran `go test ./...`") {
 		t.Fatalf("want outcome after return:\n%s", view)
 	}
 }
@@ -63,15 +63,15 @@ func TestPreviousActivityRollsUpOnTransitionAfterMinimumVisibility(t *testing.T)
 	s.wait(200 * time.Millisecond)
 	s.call("e", "Edit", "file_path", "implemented.go")
 
-	if view := s.view(); !strings.Contains(view, "investigated.go") {
+	if view := s.view(); strings.Count(view, "investigated.go") < 2 {
 		t.Fatalf("finished box must stay visible for the minimum duration:\n%s", view)
 	}
 	s.wait(2 * time.Second)
 	view := s.view()
-	if strings.Contains(view, "investigated.go") || !strings.Contains(view, "implemented.go") {
+	if strings.Count(view, "investigated.go") != 1 || !strings.Contains(view, "implemented.go") {
 		t.Fatalf("read should have rolled up, edit should be active:\n%s", view)
 	}
-	if !strings.Contains(view, "✓ Read") || !strings.Contains(view, "1 file") {
+	if !strings.Contains(view, "✓ Read investigated.go") || !strings.Contains(view, "1 file") {
 		t.Fatalf("rolled summary missing:\n%s", view)
 	}
 }
