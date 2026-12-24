@@ -41,7 +41,7 @@ func Open(cwd, id string) (Context, error) {
 	if err != nil {
 		return Context{}, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	return Read(f)
 }
 
