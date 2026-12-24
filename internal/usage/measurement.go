@@ -29,6 +29,7 @@ type Change struct {
 type Measurement struct {
 	Spend
 	LimitReached bool   `json:"limit_reached,omitempty"`
+	Session      string `json:"session,omitempty"` // the session id, for finding its transcript
 	FiveHour     Change `json:"five_hour"`
 	Weekly       Change `json:"weekly"`
 }
