@@ -8,22 +8,19 @@ import (
 
 const (
 	defaultMinVisible = time.Second
-	defaultRollup     = 5 * time.Second
 	flashDuration     = 400 * time.Millisecond
 	recentActivities  = 6
 )
 
+// Pacing times the display. An activity is rolled up only once the next one
+// has appeared, never by age, so the latest stays open to read.
 type Pacing struct {
 	MinVisible time.Duration
-	Rollup     time.Duration
 }
 
 func (p Pacing) withDefaults() Pacing {
 	if p.MinVisible <= 0 {
 		p.MinVisible = defaultMinVisible
-	}
-	if p.Rollup <= 0 {
-		p.Rollup = defaultRollup
 	}
 	return p
 }
@@ -47,7 +44,7 @@ func phaseOf(a activity.Activity, superseded bool, now time.Time, p Pacing) phas
 	switch {
 	case age < p.MinVisible:
 		return settled
-	case superseded || age >= p.Rollup:
+	case superseded:
 		return rolled
 	}
 	return settled

@@ -76,7 +76,7 @@ func TestPreviousActivityRollsUpOnTransitionAfterMinimumVisibility(t *testing.T)
 	}
 }
 
-func TestFinishedActivityRollsUpByTimeWithoutSuccessor(t *testing.T) {
+func TestLatestActivityStaysOpenWithoutSuccessor(t *testing.T) {
 	s := newScene(false)
 	s.call("b", "Bash", "command", "make build")
 	s.returns("b", "built", false)
@@ -84,9 +84,14 @@ func TestFinishedActivityRollsUpByTimeWithoutSuccessor(t *testing.T) {
 	if !strings.Contains(s.view(), "built") {
 		t.Fatalf("outcome should still be visible:\n%s", s.view())
 	}
-	s.wait(10 * time.Second)
+	s.wait(time.Hour)
+	if !strings.Contains(s.view(), "built") {
+		t.Fatalf("latest outcome should stay open until the next action:\n%s", s.view())
+	}
+	s.call("r", "Read", "file_path", "a.go")
+	s.wait(2 * time.Second)
 	if strings.Contains(s.view(), "built") {
-		t.Fatalf("outcome should have rolled up:\n%s", s.view())
+		t.Fatalf("outcome should roll up once the next action appears:\n%s", s.view())
 	}
 }
 
@@ -211,7 +216,7 @@ func TestLayoutNeverOverflowsAtAnySize(t *testing.T) {
 }
 
 func TestPhaseTable(t *testing.T) {
-	p := Pacing{MinVisible: time.Second, Rollup: 5 * time.Second}.withDefaults()
+	p := Pacing{MinVisible: time.Second}.withDefaults()
 	now := time.Date(2026, 1, 1, 0, 0, 10, 0, time.UTC)
 	finished := func(ago time.Duration) activity.Activity {
 		return activity.Activity{Kind: activity.Execute, Finished: now.Add(-ago)}
@@ -230,7 +235,7 @@ func TestPhaseTable(t *testing.T) {
 		{"fresh, superseded", finished(200 * time.Millisecond), true, settled},
 		{"past minimum, superseded", finished(2 * time.Second), true, rolled},
 		{"past minimum, current", finished(2 * time.Second), false, settled},
-		{"past rollup, current", finished(6 * time.Second), false, rolled},
+		{"long past, current stays open", finished(time.Hour), false, settled},
 		{"pinned never rolls", pinned, true, settled},
 	}
 	for _, c := range cases {
