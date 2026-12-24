@@ -1,9 +1,13 @@
 package presentation
 
 import (
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"fireplace/internal/loop"
+	"fireplace/internal/usage"
 )
 
 func press(d detail, count int, keys ...string) detail {
@@ -52,5 +56,23 @@ func TestDetailScrollsTallPage(t *testing.T) {
 	rows := detail{open: true, scroll: 99}.view(body, 40, 5)
 	if len(rows) != 5 || rows[1] != "c" {
 		t.Fatalf("scroll should clamp to the last full window: %q", rows)
+	}
+}
+
+func TestIterationTableMarksHitRateDrop(t *testing.T) {
+	n := func(v int64) *int64 { return &v }
+	rec := func(i int, in, read, write int64) loop.Record {
+		return loop.Record{Spec: "s", Iteration: i, Worked: "T1", Usage: &usage.Measurement{Spend: usage.Spend{Input: n(in), CacheRead: n(read), CacheWrite: n(write)}}}
+	}
+	records := []loop.Record{rec(1, 100, 0, 900), rec(2, 100, 800, 100), rec(3, 500, 400, 100), {Spec: "s", Iteration: 4}}
+	lines := iterationTable(records, 2, 100)
+	if len(lines) != 6 {
+		t.Fatalf("want header, 4 rows and key, got %d", len(lines))
+	}
+	if strings.Contains(lines[1], "▼") || strings.Contains(lines[2], "▼") || !strings.Contains(lines[3], "▼") {
+		t.Fatalf("only iteration 3 fell:\n%s", strings.Join(lines, "\n"))
+	}
+	if !strings.Contains(lines[2], "80%") || !strings.Contains(lines[4], "—") {
+		t.Fatalf("want 80%% hit and a dash for missing usage:\n%s", strings.Join(lines, "\n"))
 	}
 }

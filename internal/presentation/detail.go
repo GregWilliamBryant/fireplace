@@ -2,10 +2,11 @@ package presentation
 
 import (
 	"fmt"
-	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"fireplace/internal/loop"
 )
 
 // detailPages are the pages of detail mode, in the order the arrow keys cycle.
@@ -63,10 +64,13 @@ func (d detail) view(body []string, width, height int) []string {
 	return append(rows, mutedStyle.Render(fit(detailKeys, width)))
 }
 
-// detailBody is the page's lines for the recorded iterations.
-func (d detail) body(count int) []string {
-	if count == 0 {
+// body is the page's lines for the recorded iterations.
+func (d detail) body(records []loop.Record, width int) []string {
+	if len(records) == 0 {
 		return []string{"no iterations recorded yet"}
 	}
-	return []string{strings.TrimSpace(fmt.Sprintf("iteration %d of %d", d.chosen+1, count))}
+	if d.page == 0 {
+		return iterationTable(records, d.chosen, width)
+	}
+	return []string{fmt.Sprintf("iteration %d of %d", d.chosen+1, len(records))}
 }

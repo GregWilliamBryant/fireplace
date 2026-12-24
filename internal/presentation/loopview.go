@@ -184,7 +184,7 @@ func (m loopModel) trimmed() loopModel {
 
 func (m loopModel) View() string {
 	if m.detail.open {
-		rows := m.detail.view(m.detail.body(len(m.records)), m.width, m.height)
+		rows := m.detail.view(m.detail.body(m.records, m.width), m.width, m.height)
 		return strings.Join(rows[:min(len(rows), max(m.height, 1))], "\n")
 	}
 	rows := append(m.chrome(), m.view("↑ select · c detail · ctrl+c interrupt")...)
