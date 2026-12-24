@@ -331,6 +331,10 @@ func (s *shell) forbiddenGit(args []word, at dirs) {
 	}
 	sub, rest := args[0].text, args[1:]
 	switch sub {
+	case "add":
+		if hasFlag(rest, 'f', "--force") {
+			s.deny(RuleGitAddForce, "git add --force stages files the repository ignores, such as .local; add the file normally or leave it untracked")
+		}
 	case "reset":
 		if hasFlag(rest, 0, "--hard") {
 			s.forbid(RuleGitResetHard, "git reset --hard discards uncommitted work; use git stash or a new branch")

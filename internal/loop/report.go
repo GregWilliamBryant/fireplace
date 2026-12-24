@@ -18,7 +18,26 @@ type Request struct {
 	Limit         int       `json:"limit"`
 	Previous      *Previous `json:"previous,omitempty"`
 	Branch        *Branch   `json:"branch,omitempty"`
+	// Kind is what this iteration is for; absent means ordinary work.
+	Kind Kind `json:"kind,omitempty"`
+	// Detail is what Kind needs to know: the failing checks for a fix, what is
+	// missing for a rework.
+	Detail string `json:"detail,omitempty"`
 }
+
+// Kind is what an iteration is for. fp chooses it; the agent never does.
+type Kind string
+
+const (
+	// KindWork is ordinary delivery of the spec.
+	KindWork Kind = ""
+	// KindFix makes a branch that is due for review pass lint, build and test.
+	KindFix Kind = "fix"
+	// KindReview reads the branch and gives a verdict. It changes nothing.
+	KindReview Kind = "review"
+	// KindRework finishes a branch the review found incomplete.
+	KindRework Kind = "rework"
+)
 
 // Branch is the working branch's size against its base and the limits on a
 // pull request. Limit is Max plus the tolerance.
@@ -29,6 +48,9 @@ type Branch struct {
 	Max         int    `json:"max"`
 	Limit       int    `json:"limit"`
 	Instruction string `json:"instruction,omitempty"`
+	// Queued is set when the checked-out branch is already in the pull request
+	// queue. It is for fp and is not sent.
+	Queued bool `json:"-"`
 }
 
 // Instruct sets what the iteration should do about the branch's size.
@@ -72,6 +94,25 @@ type Report struct {
 	Markers       []Marker `json:"markers" desc:"Task markers you changed in this iteration; empty if none"`
 	Summary       string   `json:"summary" desc:"One line: what this iteration achieved"`
 	Reason        string   `json:"reason,omitempty" desc:"Required with needs-direction: what the engineer must decide or provide"`
+	Verdict       Verdict  `json:"verdict,omitempty" enum:"ok,split,incomplete" desc:"Review iterations only: ok, the branch is one complete unit; split, it is several units; incomplete, a unit is unfinished"`
+	Title         string   `json:"title,omitempty" desc:"Review iterations only, with ok: the pull request title, without the spec name"`
+	Parts         []Part   `json:"parts,omitempty" desc:"Review iterations only, with split: the units in order, at most the number the request allows"`
+	Missing       string   `json:"missing,omitempty" desc:"Review iterations only, with incomplete: what must be finished, in one line"`
+}
+
+// Verdict is a review's judgement of a branch.
+type Verdict string
+
+const (
+	VerdictOK         Verdict = "ok"
+	VerdictSplit      Verdict = "split"
+	VerdictIncomplete Verdict = "incomplete"
+)
+
+// Part is one unit of a branch a review proposes to split.
+type Part struct {
+	Title   string `json:"title" desc:"The pull request title for this unit, without the spec name"`
+	Through string `json:"through" desc:"The commit that ends this unit; for the last unit, the branch tip"`
 }
 
 // Marker is a task marker as it now stands.
@@ -116,6 +157,15 @@ func Decode(raw json.RawMessage) (Report, error) {
 		return r, errors.New("report.summary is more than one line")
 	case r.Outcome == NeedsDirection && r.Reason == "":
 		return r, errors.New("report.reason is required when the outcome is needs-direction")
+	case r.Verdict == VerdictOK && strings.TrimSpace(r.Title) == "":
+		return r, errors.New("report.title is required with the verdict ok")
+	case r.Verdict == VerdictSplit && len(r.Parts) < 2:
+		return r, errors.New("report.parts needs at least two units with the verdict split")
+	}
+	for i, p := range r.Parts {
+		if strings.TrimSpace(p.Title) == "" || strings.TrimSpace(p.Through) == "" {
+			return r, fmt.Errorf("report.parts[%d] needs a title and a commit", i)
+		}
 	}
 	return r, nil
 }

@@ -14,6 +14,8 @@ func sample() Report {
 		SchemaVersion: SchemaVersion, Outcome: NeedsDirection, Task: "T2",
 		Markers: []Marker{{Task: "T1", Marker: "[X]"}, {Task: "T2", Marker: "[ ]"}},
 		Summary: "did a thing", Reason: "which database?",
+		Verdict: VerdictSplit, Title: "Queue", Missing: "tests",
+		Parts: []Part{{Title: "One", Through: "abc"}, {Title: "Two", Through: "def"}},
 	}
 }
 
@@ -97,5 +99,25 @@ func TestDecodeRejectsWhatDoesNotValidate(t *testing.T) {
 	var version VersionError
 	if _, err := Decode(json.RawMessage(`{"schema_version":2}`)); !errors.As(err, &version) {
 		t.Errorf("not a version error: %v", err)
+	}
+}
+
+func TestDecodeChecksTheReviewVerdict(t *testing.T) {
+	const head = `{"schema_version":1,"outcome":"progress","markers":[],"summary":"ok",`
+	for body, want := range map[string]string{
+		`"verdict":"ok","title":"T"}`: "",
+		`"verdict":"ok"}`:             "report.title is required with the verdict ok",
+		`"verdict":"split","parts":[{"title":"a","through":"x"}]}`:                            "at least two units",
+		`"verdict":"split","parts":[{"title":"a","through":"x"},{"title":"","through":"y"}]}`: "report.parts[1] needs a title and a commit",
+		`"verdict":"maybe"}`:                        "must be one of",
+		`"verdict":"incomplete","missing":"tests"}`: "",
+	} {
+		_, err := Decode(json.RawMessage(head + body))
+		switch {
+		case want == "" && err != nil:
+			t.Errorf("%s: %v", body, err)
+		case want != "" && (err == nil || !strings.Contains(err.Error(), want)):
+			t.Errorf("%s: error %v, want %q", body, err, want)
+		}
 	}
 }
