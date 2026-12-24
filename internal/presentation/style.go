@@ -39,7 +39,10 @@ var (
 	stone    = skin{bg: blend(role("border"), role("background"), 0.6), bg256: fallback256["border"], fg: role("text"), soft: role("subtext")}
 	honey    = boxSkin("warning")
 	brick    = boxSkin("error")
-	boxSkins = []skin{caramel, espresso, sand, plum, stone, honey, brick}
+	sky      = boxSkin("function")
+	coral    = boxSkin("accent-alt")
+	frost    = boxSkin("info")
+	boxSkins = []skin{caramel, espresso, sand, plum, stone, honey, brick, sky, coral, frost}
 )
 
 var (
@@ -97,6 +100,14 @@ func skinOf(a activity.Activity) skin {
 	}
 	if a.Failing() {
 		return brick
+	}
+	switch a.Kind {
+	case activity.Investigate:
+		return sky
+	case activity.Execute:
+		return coral
+	case activity.Delegate:
+		return frost
 	}
 	return plum
 }

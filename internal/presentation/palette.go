@@ -109,4 +109,5 @@ func tint(r string) lipgloss.Color { return blend(role(r), role("background"), 0
 var fallback256 = map[string]lipgloss.Color{
 	"accent": "94", "text": "235", "muted": "60", "keyword": "54",
 	"border": "234", "warning": "58", "error": "52",
+	"function": "24", "accent-alt": "88", "info": "23",
 }
