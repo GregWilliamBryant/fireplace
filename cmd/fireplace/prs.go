@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"fireplace/internal/config"
@@ -128,8 +131,59 @@ func branchSize(dir string, cfg config.Config) func(context.Context) *loop.Branc
 			return nil
 		}
 		s := cfg.PRs.Size
-		return &loop.Branch{Base: w.Base, Size: w.Size, Target: s.Target, Max: s.Max, Limit: s.Limit()}
+		return &loop.Branch{Base: w.Base, Size: w.Size, Target: s.Target, Max: s.Max, Limit: s.Limit(), Queued: w.Queued}
 	}
+}
+
+// wrapper is how fp delivers a full branch during a loop: it checks it, has the
+// agent review it, queues what the review finds, and starts the next branch. A
+// nil result leaves all of that to the agent.
+func wrapper(out io.Writer, dir string, cfg config.Config, spec loop.Spec) *loop.Wrap {
+	r := cfg.PRs.Review
+	if !r.Enabled {
+		return nil
+	}
+	g := prs.Git{Dir: dir}
+	store := prs.NewStore(dir)
+	verify := prs.MakeVerifier(dir)
+	return &loop.Wrap{
+		Verify: func(ctx context.Context) error { return verify(ctx, "HEAD") },
+		Deliver: func(ctx context.Context, h loop.Handoff) error {
+			s := prs.Submission{
+				Spec:  h.Spec,
+				Title: h.Spec + ": " + h.Title,
+				Body:  h.Summary + "\n\nQueued by fp after its checks passed and a review found the branch ready (" + string(h.Verdict) + ").",
+			}
+			for _, p := range h.Parts {
+				s.Parts = append(s.Parts, prs.Cut{Title: h.Spec + ": " + p.Title, Through: p.Through})
+			}
+			return g.Submit(ctx, store, cfg.PRs.Size, verify, r.MaxParts, policy.ProtectedBranches, s)
+		},
+		Advance: func(ctx context.Context) (string, error) {
+			return g.Advance(ctx, store, cfg.PRs.Size, spec.Name)
+		},
+		Fingerprint: func(ctx context.Context) string {
+			return g.Snapshot(ctx) + stamp(filepath.Join(dir, ".local", "specs", spec.Name)) + stamp(filepath.Join(dir, ".local", "tools", "fireplace", "prs.json"))
+		},
+		Noted:  func(m string) { _, _ = fmt.Fprintln(out, "prs: "+m) },
+		MaxFix: r.MaxFix, MaxRework: r.MaxRework, MaxParts: r.MaxParts, Stall: r.Stall,
+	}
+}
+
+// stamp names the files under path with their sizes and times, so a change to
+// any of them changes the stamp. A missing path stamps as empty.
+func stamp(path string) string {
+	var b strings.Builder
+	_ = filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if info, err := d.Info(); err == nil {
+			fmt.Fprintf(&b, "%s %d %d\n", p, info.Size(), info.ModTime().UnixNano())
+		}
+		return nil
+	})
+	return b.String()
 }
 
 func showPRs(out io.Writer, res prs.Result) {

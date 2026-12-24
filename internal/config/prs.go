@@ -12,9 +12,25 @@ import (
 // loop produces may be. A nil Hold or MaxOpen disables that rule (`null` in
 // the file); absent keys keep the defaults.
 type PRs struct {
-	Hold    *Hold `json:"hold"`
-	MaxOpen *int  `json:"maxOpen"`
-	Size    Size  `json:"size"`
+	Hold    *Hold  `json:"hold"`
+	MaxOpen *int   `json:"maxOpen"`
+	Size    Size   `json:"size"`
+	Review  Review `json:"review"`
+}
+
+// Review is how fp delivers a full branch: it runs the checks, has a model
+// review the branch, and queues what the review finds. Enabled false leaves
+// queueing to the agent. The limits bound what one branch can cost.
+type Review struct {
+	Enabled bool `json:"enabled"`
+	// MaxParts is the most units a review may split a branch into.
+	MaxParts int `json:"maxParts"`
+	// MaxFix and MaxRework are the fix and rework iterations a branch gets.
+	MaxFix    int `json:"maxFix"`
+	MaxRework int `json:"maxRework"`
+	// Stall is how many iterations in a row may change nothing before the run
+	// stops.
+	Stall int `json:"stall"`
 }
 
 // Hold is the window in which no pull request is raised. Start and End are
@@ -41,6 +57,7 @@ func DefaultPRs() PRs {
 		Hold:    &Hold{Start: "09:00", End: "17:30", Days: []string{}},
 		MaxOpen: &open,
 		Size:    Size{Max: 200, Tolerance: 10, Target: 100, Exclude: []string{}},
+		Review:  Review{Enabled: true, MaxParts: 3, MaxFix: 2, MaxRework: 2, Stall: 3},
 	}
 }
 
@@ -137,6 +154,17 @@ func (p PRs) Validate() error {
 	}
 	if p.Size.Target > p.Size.Max {
 		return fmt.Errorf("prs.size.target: %d is above prs.size.max %d", p.Size.Target, p.Size.Max)
+	}
+	r := p.Review
+	switch {
+	case r.MaxParts < 2:
+		return fmt.Errorf("prs.review.maxParts: %d is below 2", r.MaxParts)
+	case r.MaxFix < 1:
+		return fmt.Errorf("prs.review.maxFix: %d is below 1", r.MaxFix)
+	case r.MaxRework < 1:
+		return fmt.Errorf("prs.review.maxRework: %d is below 1", r.MaxRework)
+	case r.Stall < 2:
+		return fmt.Errorf("prs.review.stall: %d is below 2", r.Stall)
 	}
 	return nil
 }

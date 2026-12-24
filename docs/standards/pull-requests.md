@@ -1,8 +1,9 @@
 # Pull request queue
 
 `fp` queues the pull requests an unattended loop produces and raises them only
-when the rules allow. Iterations queue with `fp -prs -queue`; `gh pr create` is
-denied by the [unattended policy](unattended-policy.md). `fp` never merges,
+when the rules allow. In a loop `fp` itself checks, reviews and queues each full
+branch (see Branches and delivery); `gh pr create` and branch changes are denied
+by the [unattended policy](unattended-policy.md). `fp` never merges,
 never force-pushes and never commits to the default branch. It uses only `git`
 and `gh` and stores no credentials.
 
@@ -32,6 +33,10 @@ default; an invalid or unknown setting stops a loop, naming the setting.
 | `prs.size.tolerance` | `10` | Percent over `max` still treated as within the limit. |
 | `prs.size.target` | `100` | Size at which an iteration is told to finish and queue (not above `max`). |
 | `prs.size.exclude` | `[]` | Path patterns ignored when measuring. |
+| `prs.review.enabled` | `true` | `fp` delivers full branches itself. `false` leaves queueing and branching to the agent (and the branch denial still applies). |
+| `prs.review.maxParts` | `3` | Most units a review may split a branch into (min 2). |
+| `prs.review.maxFix`, `prs.review.maxRework` | `2`, `2` | Fix and rework iterations one branch gets before the run stops needing direction (min 1). |
+| `prs.review.stall` | `3` | Iterations in a row that change nothing before the run stops needing direction (min 2). |
 
 ## Rule order
 
@@ -65,6 +70,53 @@ raised. Titles and branch names follow `[PR NN] <spec>: ...` and
 ## Iterations
 
 The iteration prompt carries `target`, `max` and the working branch's size
-against its base. At or over `target` the iteration finishes its coherent unit
-and queues it. An iteration ending over `max` plus tolerance is recorded in the
+against its base. An iteration ending over `max` plus tolerance is recorded in the
 loop log (`overrun`) so overruns can be counted.
+
+## Branches and delivery
+
+`fp` owns the branches of an unattended run: the agent works on the branch it is
+given and cannot create, switch, move or delete one. Size is the committed work
+on the branch against its base (the nearest queued ancestor, else the default
+branch), so a stack of small branches is measured one at a time. Before each
+iteration:
+
+1. If the checked-out branch is queued, `fp` creates `pr/NN-<spec>` from its tip
+   and switches to it. Its size starts at 0.
+2. If the branch is at or over `target`, or the spec is Complete and work is
+   not yet queued, `fp` runs `make lint build test` on the branch tip in a
+   separate checkout.
+3. If the checks fail, the iteration is a `fix` (`detail` carries the failure).
+   After `maxFix` fixes with the checks still failing the run ends as Needs
+   direction.
+4. If they pass, the iteration is a `review`: the agent changes nothing and
+   reports a `verdict`. If anything the iteration could change (commits,
+   working tree, spec workspace, queue) differs afterwards, the run stops.
+   - `ok`, with a `title`: `fp` queues the branch.
+   - `split`, with `parts` (title and last commit of each, two to `maxParts`):
+     `fp` queues the units in order. The last commit of a unit must be a commit
+     on the branch, units must be non-empty, within the size limit and each pass
+     `make lint build test`. Every unit but the last gets a branch
+     `<branch>-partN` at its last commit; the last keeps the branch. Nothing is
+     pushed or rewritten here. A proposal that fails any of this queues nothing
+     and ends the run as Needs direction with the reason.
+   - `incomplete`, with `missing`: the next iteration is a `rework` told what is
+     missing, then the checks and review run again. After `maxRework` the run
+     ends as Needs direction. A review with no verdict is run again, up to
+     three times.
+5. Queued entries are raised by the rules above.
+
+The agent still may queue by itself with `fp -prs -queue`; the branch is then
+advanced at the next iteration. A branch queued by `fp` carries a body naming the
+verdict.
+
+The checks use `make lint build test`, so a repository without those targets
+needs `prs.review.enabled` set to `false`.
+
+## Stalls
+
+Work, fix and rework iterations that change nothing (no new commit, no working
+tree change, no change to the spec workspace or the queue) count against
+`prs.review.stall`; at the limit the run ends as Needs direction. A change resets
+the count. The loop log records each iteration's `kind` and a review's
+`verdict`.

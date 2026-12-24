@@ -340,6 +340,9 @@ func (s *shell) forbiddenGit(args []word, at dirs) {
 			s.forbid(RuleGitResetHard, "git reset --hard discards uncommitted work; use git stash or a new branch")
 		}
 	case "switch", "checkout":
+		if sub == "switch" || hasFlag(rest, 'b', "") || hasFlag(rest, 'B', "") || hasFlag(rest, 0, "--orphan") {
+			s.deny(RuleGitBranchChange, branchOwned)
+		}
 		// Remember where a later push in the same command would push from.
 		if w, ok := optionValue(rest, "-b", "-B", "-c", "-C"); ok {
 			s.branch = w.text
@@ -347,8 +350,29 @@ func (s *shell) forbiddenGit(args []word, at dirs) {
 			(sub == "switch" || slices.Contains(ProtectedBranches, operands[0].text)) {
 			s.branch = operands[0].text
 		}
+	case "branch":
+		s.forbiddenBranch(rest)
 	case "push":
 		s.push(rest, at)
+	}
+}
+
+const branchOwned = "fp creates and switches the branches of an unattended run; work on the branch you are on and queue it with `fp -prs -queue`"
+
+// forbiddenBranch denies creating, moving, copying, deleting or re-pointing a
+// branch. Listing them is not touched.
+func (s *shell) forbiddenBranch(args []word) {
+	changes := hasFlag(args, 'd', "--delete") || hasFlag(args, 'D', "") || hasFlag(args, 'm', "--move") ||
+		hasFlag(args, 'M', "") || hasFlag(args, 'c', "--copy") || hasFlag(args, 'C', "") ||
+		hasFlag(args, 'f', "--force") || hasFlag(args, 'u', "--set-upstream-to") ||
+		hasFlag(args, 0, "--unset-upstream") || hasFlag(args, 0, "--edit-description")
+	listing := hasFlag(args, 'l', "--list") || hasFlag(args, 'a', "--all") || hasFlag(args, 'r', "--remotes") ||
+		hasFlag(args, 'v', "--verbose") || hasFlag(args, 0, "--show-current") || hasFlag(args, 0, "--contains") ||
+		hasFlag(args, 0, "--no-contains") || hasFlag(args, 0, "--merged") || hasFlag(args, 0, "--no-merged") ||
+		hasFlag(args, 0, "--points-at")
+	operands := operandsOf(args, "--contains --no-contains --merged --no-merged --points-at --format --sort --abbrev")
+	if changes || (len(operands) > 0 && !listing) {
+		s.deny(RuleGitBranchChange, branchOwned)
 	}
 }
 

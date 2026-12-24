@@ -34,6 +34,7 @@ const (
 	RuleEvaluationFailed       RuleID = "evaluation-failed"
 	RuleFindExecUnchecked      RuleID = "find-exec-unchecked"
 	RuleGitAddForce            RuleID = "git-add-force"
+	RuleGitBranchChange        RuleID = "git-branch-change"
 	RuleGitCleanIgnored        RuleID = "git-clean-ignored"
 	RuleGitConfigOutside       RuleID = "git-config-outside"
 	RuleGitForcePush           RuleID = "git-force-push"
@@ -78,7 +79,7 @@ var risks = map[RuleID]Risk{
 	RuleContainerVolumePrune: Critical, RuleCredentialAccess: Critical,
 	RuleDirectoryUnknown: Low, RuleDiskFormat: Critical, RuleDiskOverwrite: Critical,
 	RuleEvalUnchecked: Low, RuleEvaluationFailed: Low, RuleFindExecUnchecked: Low,
-	RuleGitAddForce: High, RuleGitCleanIgnored: Critical, RuleGitConfigOutside: High, RuleGitForcePush: Critical,
+	RuleGitAddForce: High, RuleGitBranchChange: High, RuleGitCleanIgnored: Critical, RuleGitConfigOutside: High, RuleGitForcePush: Critical,
 	RuleGitHooksPath: Critical, RuleGitPushAll: High, RuleGitPushProtected: High,
 	RuleGitPushTargetUnknown: Low, RuleGitResetHard: Critical, RuleGoverningFiles: Critical,
 	RuleGovernedMention: Critical, RuleHookUnchecked: Low, RuleInlineProgramUnchecked: Low,
