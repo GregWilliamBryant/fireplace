@@ -86,6 +86,7 @@ func (t *Timeline) Apply(e event.Event, at time.Time) {
 		t.Session.State = e.State
 	case event.ContextUsed:
 		t.Session.Context = e.Tokens.Context()
+		t.Session.Cache = activity.Cache{Read: e.Tokens.CacheRead, Write: e.Tokens.CacheWrite, Uncached: e.Tokens.Input}
 	case event.ThinkingDelta:
 		t.stream(activity.Thinking, "", at)
 	case event.TextDelta:
