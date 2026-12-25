@@ -19,6 +19,10 @@ type PRs struct {
 	// MaxResolve is the agent attempts a reflow conflict gets before it waits
 	// for an engineer.
 	MaxResolve int `json:"maxResolve"`
+	// Rework is the changed lines in one change to a pull request above which
+	// reflowing it through the stack waits for an engineer, unless a comment
+	// supports the change.
+	Rework int `json:"rework"`
 }
 
 // Review is how fp delivers a full branch: it runs the checks, has a model
@@ -61,6 +65,7 @@ func DefaultPRs() PRs {
 		MaxOpen:    &open,
 		Size:       Size{Max: 200, Tolerance: 10, Target: 100, Exclude: []string{}},
 		MaxResolve: 2,
+		Rework:     500,
 		Review:     Review{Enabled: true, MaxParts: 3, MaxFix: 2, MaxRework: 2, Stall: 3},
 	}
 }
@@ -161,6 +166,9 @@ func (p PRs) Validate() error {
 	}
 	if p.MaxResolve < 1 {
 		return fmt.Errorf("prs.maxResolve: %d is below 1", p.MaxResolve)
+	}
+	if p.Rework < 1 {
+		return fmt.Errorf("prs.rework: %d is below 1", p.Rework)
 	}
 	r := p.Review
 	switch {
