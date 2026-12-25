@@ -146,6 +146,7 @@ func (r *Raiser) Run(ctx context.Context) (Result, error) {
 		if r.Merge != nil {
 			if def, err := r.Merge.Default(ctx); err == nil {
 				res.Reflowed = f.Reflow(ctx, remote, r.Merge, r.Verify, def, r.Now(), r.Resolve, r.MaxResolve, r.Rework)
+				r.logReflows(f, res.Reflowed)
 			} else {
 				r.cause(&res, err.Error())
 			}
