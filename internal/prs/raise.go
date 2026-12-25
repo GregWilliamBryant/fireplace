@@ -115,7 +115,7 @@ func wait(e *Entry, state, reason string) { e.State, e.Reason = state, reason }
 func (r *Raiser) Run(ctx context.Context) (Result, error) {
 	var res Result
 	err := r.Store.Update(func(f *File) error {
-		if len(f.Pending()) == 0 {
+		if !f.Active() {
 			return nil
 		}
 		f.Evaluated = r.Now()
@@ -153,7 +153,7 @@ func (r *Raiser) Take(ctx context.Context) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if len(f.Pending()) == 0 {
+	if !f.Active() {
 		return Result{}, nil
 	}
 	if limit := r.Eval.Config.MaxOpen; limit != nil && !f.Evaluated.IsZero() && r.Now().Sub(f.Evaluated) < Recheck {

@@ -38,6 +38,37 @@ type Entry struct {
 	// Raised is when fp raised the pull request, zero while queued.
 	Raised time.Time `json:"raised,omitzero"`
 	Number int       `json:"number,omitempty"`
+	// Seen is what GitHub last showed of the raised pull request.
+	Seen Seen `json:"seen,omitzero"`
+	// Changes are the changes detected since it was raised, oldest first.
+	Changes []Change `json:"changes,omitempty"`
+}
+
+// Seen is the observable state of a pull request, compared between evaluations.
+type Seen struct {
+	Head     string `json:"head,omitempty"`
+	Comments int    `json:"comments,omitempty"`
+	Reviews  int    `json:"reviews,omitempty"`
+	Closed   bool   `json:"closed,omitempty"`
+	Merged   bool   `json:"merged,omitempty"`
+	// BaseMerged is set once the base branch was merged.
+	BaseMerged bool `json:"base_merged,omitempty"`
+	Changes    bool `json:"changes,omitempty"`
+}
+
+// The kinds of change detected on a raised pull request.
+const (
+	ChangePushed    = "pushed"
+	ChangeMerged    = "base-merged"
+	ChangeClosed    = "closed"
+	ChangeRequested = "changes-requested"
+	ChangeComment   = "comment"
+)
+
+// Change is one detected change and when it was detected.
+type Change struct {
+	Kind string    `json:"kind"`
+	At   time.Time `json:"at"`
 }
 
 // File is the content of the state file.
@@ -85,11 +116,23 @@ func (f *File) Pending() []Entry {
 	return out
 }
 
+// Active reports whether the queue holds an entry to raise or a raised pull
+// request still to monitor.
+func (f *File) Active() bool {
+	for _, e := range f.Entries {
+		if e.Raised.IsZero() || !e.Seen.Closed && !e.Seen.Merged {
+			return true
+		}
+	}
+	return false
+}
+
 // Remote is what GitHub reports for a branch's pull request.
 type Remote struct {
 	Number int
 	Open   bool
 	Merged bool
+	Seen   Seen
 }
 
 // Reconcile makes GitHub authoritative: an entry whose branch has an open or
@@ -100,6 +143,9 @@ func (f *File) Reconcile(remote map[string]Remote, now time.Time) bool {
 	for i := range f.Entries {
 		e := &f.Entries[i]
 		r, ok := remote[e.Branch]
+		if ok && !e.Raised.IsZero() {
+			changed = e.observe(r, remote[e.Base].Merged, now) || changed
+		}
 		if !ok || (!r.Open && !r.Merged) {
 			continue
 		}
@@ -112,6 +158,34 @@ func (f *File) Reconcile(remote map[string]Remote, now time.Time) bool {
 		}
 	}
 	return f.retarget(remote) || changed
+}
+
+// observe records the changes between what was last seen of e's pull request
+// and r, in a fixed order, and remembers r. The first sight records nothing.
+func (e *Entry) observe(r Remote, baseMerged bool, now time.Time) bool {
+	was, is := e.Seen, r.Seen
+	is.Closed, is.Merged, is.BaseMerged = !r.Open && !r.Merged, r.Merged, baseMerged || was.BaseMerged
+	if is == was {
+		return false
+	}
+	if was != (Seen{}) {
+		for _, c := range []struct {
+			kind string
+			on   bool
+		}{
+			{ChangePushed, is.Head != was.Head},
+			{ChangeMerged, is.BaseMerged && !was.BaseMerged},
+			{ChangeClosed, is.Closed && !was.Closed},
+			{ChangeRequested, is.Changes && !was.Changes},
+			{ChangeComment, is.Comments > was.Comments || is.Reviews > was.Reviews},
+		} {
+			if c.on {
+				e.Changes = append(e.Changes, Change{c.kind, now})
+			}
+		}
+	}
+	e.Seen = is
+	return true
 }
 
 // retarget moves each unraised entry whose base branch has been merged onto the

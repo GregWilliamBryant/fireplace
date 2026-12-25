@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -120,5 +122,34 @@ func TestConcurrentEvaluatorsRaiseOnce(t *testing.T) {
 	wg.Wait()
 	if raises != 1 {
 		t.Fatalf("raised %d times", raises)
+	}
+}
+
+func TestObserveRecordsChanges(t *testing.T) {
+	var f File
+	e := entry("a")
+	e.Raised, e.Number = time.Unix(1, 0), 5
+	f.Entries = []Entry{e, {Branch: "base", Raised: time.Unix(1, 0), Number: 4}}
+	f.Entries[0].Base = "base"
+	at := func(n int64) time.Time { return time.Unix(n, 0) }
+	rem := func(s Seen, baseMerged bool) map[string]Remote {
+		return map[string]Remote{"a": {Number: 5, Open: !s.Closed, Seen: s}, "base": {Number: 4, Merged: baseMerged}}
+	}
+	f.Reconcile(rem(Seen{Head: "1"}, false), at(10))
+	if len(f.Entries[0].Changes) != 0 {
+		t.Fatalf("first sight recorded %+v", f.Entries[0].Changes)
+	}
+	if f.Reconcile(rem(Seen{Head: "1"}, false), at(11)) {
+		t.Fatal("nothing changed")
+	}
+	f.Reconcile(rem(Seen{Head: "2", Comments: 1, Changes: true}, true), at(20))
+	f.Reconcile(rem(Seen{Head: "2", Comments: 1, Changes: true, Closed: true}, true), at(30))
+	var got []string
+	for _, c := range f.Entries[0].Changes {
+		got = append(got, c.Kind+"@"+strconv.FormatInt(c.At.Unix(), 10))
+	}
+	want := "pushed@20 base-merged@20 changes-requested@20 comment@20 closed@30"
+	if strings.Join(got, " ") != want {
+		t.Fatalf("got %v", got)
 	}
 }
