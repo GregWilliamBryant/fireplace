@@ -42,6 +42,8 @@ type Entry struct {
 	Seen Seen `json:"seen,omitzero"`
 	// Changes are the changes detected since it was raised, oldest first.
 	Changes []Change `json:"changes,omitempty"`
+	// Reflows are the merges fp made into the branch, oldest first.
+	Reflows []Change `json:"reflows,omitempty"`
 }
 
 // Seen is the observable state of a pull request, compared between evaluations.
@@ -149,11 +151,15 @@ func (f *File) Reconcile(remote map[string]Remote, now time.Time) bool {
 		if !ok || (!r.Open && !r.Merged) {
 			continue
 		}
-		if e.Raised.IsZero() || e.Number != r.Number || e.Reason != "" || e.State != "" {
+		keep := e.State == StateConflict && !e.Raised.IsZero()
+		if e.Raised.IsZero() || e.Number != r.Number || !keep && (e.Reason != "" || e.State != "") {
 			if e.Raised.IsZero() {
 				e.Raised = now
 			}
-			e.Number, e.Reason, e.State = r.Number, "", ""
+			e.Number = r.Number
+			if !keep {
+				e.Reason, e.State = "", ""
+			}
 			changed = true
 		}
 	}

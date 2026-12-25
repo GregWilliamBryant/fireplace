@@ -26,6 +26,7 @@ func newRaiser(dir string, cfg config.Config) *prs.Raiser {
 		Repo:   prs.Git{Dir: dir},
 		Size:   cfg.PRs.Size,
 		Verify: prs.MakeVerifier(dir),
+		Merge:  prs.Git{Dir: dir},
 		Now:    time.Now,
 		Eval:   &prs.Evaluator{Config: cfg.PRs, Now: time.Now, Open: gh},
 	}
