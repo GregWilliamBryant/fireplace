@@ -134,7 +134,7 @@ func TestSubmitQueuesWholeOrInUnits(t *testing.T) {
 		t.Fatal(err)
 	}
 	f, err := store.Load()
-	if err != nil || len(f.Entries) != 2 || f.Entries[0].Title != "demo: A" || f.Entries[1].Branch != "work" || f.Entries[1].Base != "work-part1" || f.Entries[0].State != StateQueued {
+	if err != nil || len(f.Entries) != 2 || f.Entries[0].Title != "demo: A" || f.Entries[1].Branch != "demo-both" || f.Entries[1].Base != "demo-both-part1" || f.Entries[0].State != StateQueued {
 		t.Fatalf("%+v, %v", f, err)
 	}
 	if err := g.Submit(ctx, store, size, okVerify, 3, prot, Submission{Spec: "demo", Title: "again"}); err == nil || !strings.Contains(err.Error(), "already queued") {
@@ -190,5 +190,23 @@ func TestAdvanceStartsFromTheFurthestBranchWhateverIsCheckedOut(t *testing.T) {
 	}
 	if sha(t, g, name) != sha(t, g, "top") {
 		t.Fatal("the new branch did not start at the furthest branch")
+	}
+}
+
+func TestRenameDerivesUniqueNameFromTitle(t *testing.T) {
+	g := repo(t)
+	ctx := context.Background()
+	if _, err := g.run(ctx, "branch", "demo-thing", "HEAD"); err != nil {
+		t.Fatal(err)
+	}
+	name, err := g.rename(ctx, "work", "Demo: Thing!")
+	if err != nil || name != "demo-thing-2" {
+		t.Fatalf("%q, %v", name, err)
+	}
+	if !g.exists(ctx, "refs/heads/demo-thing-2") || g.exists(ctx, "refs/heads/work") {
+		t.Error("branch not renamed")
+	}
+	if n, err := g.rename(ctx, "demo-thing-2", "!!!"); err != nil || n != "demo-thing-2" {
+		t.Errorf("untitled: %q, %v", n, err)
 	}
 }

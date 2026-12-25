@@ -149,7 +149,11 @@ func (g Git) Submit(ctx context.Context, store Store, size config.Size, verify V
 	case w.Branch == "HEAD", slices.Contains(protected, w.Branch), w.Branch == w.Base:
 		return fmt.Errorf("branch %s cannot be queued; work from a feature branch", w.Branch)
 	}
-	e := Entry{Branch: w.Branch, Base: w.Base, Title: s.Title, Body: s.Body, Spec: s.Spec, State: StateQueued, Reason: "not yet evaluated"}
+	name, err := g.rename(ctx, w.Branch, s.Title)
+	if err != nil {
+		return err
+	}
+	e := Entry{Branch: name, Base: w.Base, Title: s.Title, Body: s.Body, Spec: s.Spec, State: StateQueued, Reason: "not yet evaluated"}
 	entries := []Entry{e}
 	if len(s.Parts) > 0 {
 		if entries, err = g.SplitAt(ctx, e, s.Parts, size, verify, maxParts); err != nil {
@@ -165,6 +169,35 @@ func (g Git) Submit(ctx context.Context, store Store, size config.Size, verify V
 		}
 		return nil
 	})
+}
+
+// rename gives an unpushed branch a name derived from its pull request title,
+// made unique among local and origin branches, and returns the name in use. A
+// branch already on origin, or a title with no usable words, keeps its name.
+func (g Git) rename(ctx context.Context, branch, title string) (string, error) {
+	slug := strings.Trim(unsafeName.ReplaceAllString(strings.ToLower(title), "-"), "-")
+	if len(slug) > 50 {
+		slug = strings.Trim(slug[:50], "-")
+	}
+	if slug == "" || g.exists(ctx, "refs/remotes/origin/"+branch) {
+		return branch, nil
+	}
+	name := slug
+	for n := 2; name != branch && (g.exists(ctx, "refs/heads/"+name) || g.exists(ctx, "refs/remotes/origin/"+name)); n++ {
+		name = fmt.Sprintf("%s-%d", slug, n)
+	}
+	if name == branch {
+		return branch, nil
+	}
+	if _, err := g.run(ctx, "branch", "-m", branch, name); err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+func (g Git) exists(ctx context.Context, ref string) bool {
+	_, err := g.run(ctx, "rev-parse", "--verify", "--quiet", ref)
+	return err == nil
 }
 
 // Snapshot is the checked-out commit and the working tree's state, for telling
