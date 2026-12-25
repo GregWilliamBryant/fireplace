@@ -1,6 +1,7 @@
 package presentation
 
 import (
+	"context"
 	"time"
 
 	"github.com/charmbracelet/bubbles/spinner"
@@ -25,6 +26,10 @@ type model struct {
 	height      int
 	busy        bool
 	meter       meterState
+	commands    bool // a line starting with / is a command
+	specs       SpecSource
+	ctx         context.Context
+	over        overlay
 }
 
 func newModel(conv Conversation, opts Options, clock func() time.Time) model {
@@ -41,6 +46,9 @@ func newModel(conv Conversation, opts Options, clock func() time.Time) model {
 		clock:       clock,
 		height:      24,
 		meter:       newMeterState(opts.Context, opts.Usage),
+		commands:    opts.Interactive && opts.Terminal,
+		specs:       opts.Specs,
+		ctx:         opts.Context,
 	}
 	m = m.layout()
 	if opts.Prompt != "" {
@@ -70,7 +78,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m = m.layout()
 		m.feed = m.follow()
 		return m, nil
+	case ranMsg:
+		return m.ran(msg), nil
 	case tea.KeyMsg:
+		if m.over != nil {
+			if k := msg.String(); k == "ctrl+c" {
+				return m, tea.Quit
+			}
+			var cmd tea.Cmd
+			m.over, cmd = m.over.update(msg)
+			return m, cmd
+		}
 		return m.onKey(msg)
 	case spinner.TickMsg:
 		var cmd tea.Cmd

@@ -267,6 +267,13 @@ func converse(ctx context.Context, dir, message, requested string) error {
 	defer func() { _ = session.Close() }()
 	opts := presentation.Options{Prompt: message, Interactive: message == "", Mode: string(mode), Context: ctx}
 	if isTerminal(os.Stdout) {
+		opts.Terminal = true
+		opts.Specs = presentation.SpecSource{
+			List: func() ([]loop.Listed, error) { return loop.List(dir) },
+			Start: func(ctx context.Context, name string) error {
+				return runSpec(ctx, os.Stdout, dir, name, loop.DefaultLimit)
+			},
+		}
 		opts.Usage = usage.NewReader(func(ctx context.Context) (usage.Reading, error) {
 			return claude.ReadUsage(ctx, cfg.Path)
 		}, time.Now).Read

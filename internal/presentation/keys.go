@@ -28,6 +28,8 @@ func (m model) onKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m model) onEnter() (tea.Model, tea.Cmd) {
 	text := strings.TrimSpace(m.input.Value())
 	switch {
+	case m.commands && !m.busy && strings.HasPrefix(text, "/"):
+		return m.command(text)
 	case m.interactive && text != "" && !m.busy:
 		return m.submit(text)
 	case m.interactive && text != "":
