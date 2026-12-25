@@ -183,5 +183,17 @@ func (g Git) startPoint(ctx context.Context, f File) (string, error) {
 			return b, nil
 		}
 	}
-	return g.defaultBranch(ctx)
+	// Work on the default branch starts from its latest state on origin; a
+	// failed fetch (offline, no remote) falls back to what is already known.
+	_, _ = g.run(ctx, "fetch", "--quiet", "origin")
+	name, err := g.defaultBranch(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !strings.HasPrefix(name, "origin/") {
+		if _, err := g.run(ctx, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+name); err == nil {
+			return "origin/" + name, nil
+		}
+	}
+	return name, nil
 }
