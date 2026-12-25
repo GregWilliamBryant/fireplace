@@ -21,14 +21,15 @@ import (
 func newRaiser(dir string, cfg config.Config) *prs.Raiser {
 	gh := prs.GH{}
 	return &prs.Raiser{
-		Store:  prs.NewStore(dir),
-		Host:   gh,
-		Repo:   prs.Git{Dir: dir},
-		Size:   cfg.PRs.Size,
-		Verify: prs.MakeVerifier(dir),
-		Merge:  prs.Git{Dir: dir},
-		Now:    time.Now,
-		Eval:   &prs.Evaluator{Config: cfg.PRs, Now: time.Now, Open: gh},
+		Store:      prs.NewStore(dir),
+		Host:       gh,
+		Repo:       prs.Git{Dir: dir},
+		Size:       cfg.PRs.Size,
+		Verify:     prs.MakeVerifier(dir),
+		Merge:      prs.Git{Dir: dir},
+		MaxResolve: cfg.PRs.MaxResolve,
+		Now:        time.Now,
+		Eval:       &prs.Evaluator{Config: cfg.PRs, Now: time.Now, Open: gh},
 	}
 }
 
