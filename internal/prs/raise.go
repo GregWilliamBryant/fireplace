@@ -118,6 +118,7 @@ func (r *Raiser) Run(ctx context.Context) (Result, error) {
 		if len(f.Pending()) == 0 {
 			return nil
 		}
+		f.Evaluated = r.Now()
 		remote, err := r.Host.Remotes(ctx)
 		if err != nil {
 			r.cause(&res, err.Error())
@@ -138,6 +139,29 @@ func (r *Raiser) Run(ctx context.Context) (Result, error) {
 		return nil
 	})
 	return res, err
+}
+
+// Recheck is how long to leave the queue unevaluated while the open pull
+// request limit is reached.
+const Recheck = time.Hour
+
+// Take evaluates the queue when fp is about to take on work: always while a
+// slot is free, and at the limit only if the last evaluation was Recheck or
+// more ago. It runs no process and makes no request for an empty queue.
+func (r *Raiser) Take(ctx context.Context) (Result, error) {
+	f, err := r.Store.Load()
+	if err != nil {
+		return Result{}, err
+	}
+	if len(f.Pending()) == 0 {
+		return Result{}, nil
+	}
+	if limit := r.Eval.Config.MaxOpen; limit != nil && !f.Evaluated.IsZero() && r.Now().Sub(f.Evaluated) < Recheck {
+		if n, err := r.Host.OpenCount(ctx); err == nil && n >= *limit {
+			return Result{}, nil
+		}
+	}
+	return r.Run(ctx)
 }
 
 // step does one evaluation and reports whether to go round again.

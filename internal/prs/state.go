@@ -44,6 +44,8 @@ type Entry struct {
 type File struct {
 	Version int     `json:"version"`
 	Entries []Entry `json:"entries"`
+	// Evaluated is when the queue was last evaluated, zero if never.
+	Evaluated time.Time `json:"evaluated,omitzero"`
 }
 
 // Find returns the index of the entry for branch, or -1.

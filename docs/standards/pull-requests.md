@@ -16,8 +16,11 @@ and `gh` and stores no credentials.
   records a branch. `-branch` defaults to the checked-out branch, `-base` to the
   nearest queued or open branch it descends from, else the default branch.
   Writes the state file only; re-queueing a branch replaces its unraised entry.
-- `fp -prs -raise` evaluates the queue now. A loop also evaluates it after each
-  iteration. An empty queue makes no `gh` request.
+- `fp -prs -raise` evaluates the queue now. A loop also evaluates it before each
+  iteration and when it queues a branch, with no background process: while
+  fewer than `prs.maxOpen` pull requests are open every time, at the limit only
+  if the last evaluation (the state file's `evaluated`) was an hour or more ago.
+  An empty queue makes no `gh` request.
 
 ## Settings
 
