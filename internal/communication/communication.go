@@ -40,6 +40,11 @@ func Governed() string { return read("governed") }
 // canonical prompt in the agentic project standards.
 func Loop(spec string) string { return strings.ReplaceAll(read("loop"), "{{spec}}", spec) }
 
+// Resolve is the prompt for resolving one reflow conflict of from into branch.
+func Resolve(branch, from string) string {
+	return strings.NewReplacer("{{branch}}", branch, "{{from}}", from).Replace(read("resolve"))
+}
+
 func read(name string) string {
 	data, err := texts.ReadFile("text/" + name + ".md")
 	if err != nil {

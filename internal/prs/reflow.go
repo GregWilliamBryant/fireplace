@@ -101,6 +101,9 @@ func (g Git) MergeInto(ctx context.Context, branch, from string, verify Verifier
 type Conflict struct {
 	Branch, From string
 	Number       int
+	// FromNumber is the pull request of From, whose discussion gives the reason
+	// for the change; zero when it has none.
+	FromNumber int
 	// Why is the merge conflict or the failed check.
 	Why string
 }
@@ -150,7 +153,11 @@ func (f *File) Reflow(ctx context.Context, remote map[string]Remote, m Merger, v
 		// again, so the result is verified as any other.
 		for res != nil && errors.As(err, &c) && e.Resolves < maxResolve {
 			e.Resolves++
-			if rerr := res.Resolve(ctx, Conflict{Branch: e.Branch, From: from, Number: e.Number, Why: c.Why}); rerr != nil {
+			below := 0
+			if i := f.Find(from); i >= 0 {
+				below = f.Entries[i].Number
+			}
+			if rerr := res.Resolve(ctx, Conflict{Branch: e.Branch, From: from, Number: e.Number, FromNumber: below, Why: c.Why}); rerr != nil {
 				c = ErrConflict{Why: c.Why + "; agent: " + short(rerr)}
 				err = c
 				continue
