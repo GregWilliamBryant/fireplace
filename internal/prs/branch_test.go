@@ -160,3 +160,35 @@ func TestAdvanceLeavesAnUnmeasurableRepositoryAlone(t *testing.T) {
 		t.Errorf("%q, %v", name, err)
 	}
 }
+
+func TestAdvanceStartsFromTheFurthestBranchWhateverIsCheckedOut(t *testing.T) {
+	g := repo(t)
+	ctx := context.Background()
+	size := config.DefaultPRs().Size
+	store := NewStore(t.TempDir())
+	commit(t, g, "a.txt", 30)
+	if _, err := g.run(ctx, "branch", "top"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.run(ctx, "switch", "--quiet", "-c", "other", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Update(func(f *File) error {
+		if err := f.Queue(Entry{Branch: "work", Base: "main", Queued: nowFunc()}); err != nil {
+			return err
+		}
+		return f.Queue(Entry{Branch: "top", Base: "work", Queued: nowFunc()})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.run(ctx, "switch", "--quiet", "work"); err != nil {
+		t.Fatal(err)
+	}
+	name, err := g.Advance(ctx, store, size, "spec")
+	if err != nil || name == "" {
+		t.Fatalf("%q, %v", name, err)
+	}
+	if sha(t, g, name) != sha(t, g, "top") {
+		t.Fatal("the new branch did not start at the furthest branch")
+	}
+}

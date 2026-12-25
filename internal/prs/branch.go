@@ -18,7 +18,8 @@ var unsafeName = regexp.MustCompile(`[^a-z0-9-]+`)
 
 // Advance starts the next branch when the checked-out one is queued, so that
 // later work is measured and queued on its own. It creates the branch from the
-// current tip, named pr/NN-<spec>, and returns its name; it returns "" when the
+// furthest point of unmerged work (the default branch when the queue holds
+// none), named pr/NN-<spec>, and returns its name; it returns "" when the
 // checked-out branch is not queued. Uncommitted changes come with the switch.
 func (g Git) Advance(ctx context.Context, store Store, size config.Size, spec string) (string, error) {
 	w, err := g.Working(ctx, store, size)
@@ -27,6 +28,10 @@ func (g Git) Advance(ctx context.Context, store Store, size config.Size, spec st
 		return "", nil
 	}
 	f, err := store.Load()
+	if err != nil {
+		return "", err
+	}
+	from, err := g.startPoint(ctx, f)
 	if err != nil {
 		return "", err
 	}
@@ -39,7 +44,7 @@ func (g Git) Advance(ctx context.Context, store Store, size config.Size, spec st
 		if _, err := g.run(ctx, "rev-parse", "--verify", "--quiet", "refs/heads/"+name); err == nil {
 			continue
 		}
-		if _, err := g.run(ctx, "switch", "--quiet", "-c", name); err != nil {
+		if _, err := g.run(ctx, "switch", "--quiet", "-c", name, from); err != nil {
 			return "", err
 		}
 		return name, nil
@@ -168,4 +173,15 @@ func (g Git) Snapshot(ctx context.Context) string {
 	head, _ := g.run(ctx, "rev-parse", "HEAD")
 	status, _ := g.run(ctx, "status", "--porcelain")
 	return strings.TrimSpace(string(head)) + "\n" + string(status)
+}
+
+// startPoint is where new work begins: the furthest queued branch that exists,
+// else the default branch.
+func (g Git) startPoint(ctx context.Context, f File) (string, error) {
+	if b, ok := f.Furthest(nil); ok {
+		if _, err := g.run(ctx, "rev-parse", "--verify", "--quiet", "refs/heads/"+b); err == nil {
+			return b, nil
+		}
+	}
+	return g.defaultBranch(ctx)
 }
