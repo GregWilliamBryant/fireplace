@@ -1,6 +1,6 @@
 module fireplace
 
-go 1.24.6
+go 1.26.0
 
 require (
 	github.com/charmbracelet/bubbles v1.0.1
@@ -8,7 +8,7 @@ require (
 	github.com/charmbracelet/lipgloss v1.1.1
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/muesli/termenv v0.16.0
-	golang.org/x/sys v0.38.0
+	golang.org/x/sys v0.51.0
 	mvdan.cc/sh/v3 v3.12.0
 )
 
