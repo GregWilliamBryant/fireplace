@@ -177,3 +177,29 @@ func (g GH) run(ctx context.Context, args ...string) ([]byte, error) {
 	}
 	return runGH(ctx, args...)
 }
+
+// Discussion returns the comments and review comments of pull request n as
+// text, oldest first: the reasons reviewers gave for what it changed.
+func (g GH) Discussion(ctx context.Context, n int) (string, error) {
+	out, err := g.run(ctx, "pr", "view", strconv.Itoa(n), "--json", "comments,reviews")
+	if err != nil {
+		return "", fmt.Errorf("gh pr view: %w", err)
+	}
+	var v struct {
+		Comments []struct{ Body string }        `json:"comments"`
+		Reviews  []struct{ Body, State string } `json:"reviews"`
+	}
+	if err := json.Unmarshal(out, &v); err != nil {
+		return "", fmt.Errorf("gh pr view: unreadable output: %w", err)
+	}
+	var b strings.Builder
+	for _, c := range v.Comments {
+		b.WriteString("- " + strings.TrimSpace(c.Body) + "\n")
+	}
+	for _, r := range v.Reviews {
+		if body := strings.TrimSpace(r.Body); body != "" {
+			b.WriteString("- review (" + r.State + "): " + body + "\n")
+		}
+	}
+	return strings.TrimSpace(b.String()), nil
+}
