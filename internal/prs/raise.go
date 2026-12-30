@@ -34,7 +34,9 @@ type Raiser struct {
 	Repo   Repo
 	Size   config.Size
 	Verify Verifier
-	Now    func() time.Time
+	// Merge, when set, reflows changes through the stack at each evaluation.
+	Merge Merger
+	Now   func() time.Time
 	// Retry clears the failures of entries that gave up, so that an explicit
 	// request tries them again.
 	Retry bool
@@ -50,6 +52,8 @@ type Result struct {
 	Split []string
 	// Requests are splits that need a model request; none is made here.
 	Requests []string
+	// Reflowed are the merges made into raised branches.
+	Reflowed []Reflowed
 	// Causes are undeterminable inputs, each reported once per Raiser.
 	Causes []string
 }
@@ -130,6 +134,13 @@ func (r *Raiser) Run(ctx context.Context) (Result, error) {
 			return nil
 		}
 		f.Reconcile(remote, r.Now())
+		if r.Merge != nil {
+			if def, err := r.Merge.Default(ctx); err == nil {
+				res.Reflowed = f.Reflow(ctx, remote, r.Merge, r.Verify, def, r.Now())
+			} else {
+				r.cause(&res, err.Error())
+			}
+		}
 		if r.Retry {
 			f.Retry()
 		}
