@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -217,5 +218,20 @@ func TestReflowRespectsThresholdSupportAndAnswer(t *testing.T) {
 	answered := func(f *File) { f.Entries[1].Answered = true }
 	if e := run(900, answered); e.State != "" || e.Answered {
 		t.Fatalf("answered change held: %+v", e)
+	}
+}
+
+func TestLogReflowsAppendsOneLineEach(t *testing.T) {
+	dir := t.TempDir()
+	r := &Raiser{Store: Store{Path: dir + "/prs.json"}, Now: func() time.Time { return time.Unix(300, 0) }}
+	f := &File{Entries: []Entry{raisedEntry("a", "main", 1)}}
+	r.logReflows(f, []Reflowed{{Branch: "a", From: "main", Clean: true}, {Branch: "b", From: "a", Why: "conflicts"}})
+	data, err := os.ReadFile(dir + "/" + LogName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], "a <- main clean") || !strings.Contains(lines[1], "stopped: conflicts") {
+		t.Fatalf("log = %q", data)
 	}
 }

@@ -72,3 +72,24 @@ func TestListUnusableStateIsReported(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestListShowsBaseChangeAndReflow(t *testing.T) {
+	now := time.Unix(10000, 0)
+	e := Entry{Branch: "b", Base: "a", Title: "T", Raised: now, Number: 2,
+		Changes: []Change{{ChangePushed, now.Add(-2 * time.Hour)}}, Reflows: []Change{{"merged a", now.Add(-time.Minute)}}}
+	s := Store{Path: t.TempDir() + "/prs.json"}
+	if err := s.Update(func(f *File) error { f.Entries = append(f.Entries, e); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	l, err := List(context.Background(), s, fakeLister{open: []OpenPR{{Number: 2, Branch: "b", Title: "T", Created: now}}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	l.Write(&b)
+	for _, want := range []string{"(on a)", "change: pushed 2h ago", "reflow: merged a 1m ago"} {
+		if !strings.Contains(b.String(), want) {
+			t.Fatalf("missing %q in %q", want, b.String())
+		}
+	}
+}

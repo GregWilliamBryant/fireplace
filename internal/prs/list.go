@@ -24,6 +24,10 @@ type Row struct {
 	State  string
 	Age    time.Duration
 	Reason string
+	Base   string // the branch it is stacked on
+	// Change and Reflow are the last change detected and the last reflow
+	// applied, each with its kind and age; empty when there is none.
+	Change, Reflow string
 }
 
 // OpenPR is an open pull request of the author.
@@ -77,7 +81,15 @@ func List(ctx context.Context, s Store, l Lister, now time.Time) (Listing, error
 	byBranch := map[string]bool{}
 	for _, p := range open {
 		byBranch[p.Branch] = true
-		res.Rows = append(res.Rows, Row{Ref: fmt.Sprintf("#%d", p.Number), Title: p.Title, State: StateInReview, Age: now.Sub(p.Created)})
+		row := Row{Ref: fmt.Sprintf("#%d", p.Number), Title: p.Title, State: StateInReview, Age: now.Sub(p.Created)}
+		if i := f.Find(p.Branch); i >= 0 {
+			e := f.Entries[i]
+			row.Base, row.Change, row.Reflow = e.Base, lastChange(e.Changes, now), lastChange(e.Reflows, now)
+			if e.State != "" {
+				row.State, row.Reason = e.State, e.Reason
+			}
+		}
+		res.Rows = append(res.Rows, row)
 	}
 	for _, e := range f.Pending() {
 		if byBranch[e.Branch] {
@@ -87,7 +99,7 @@ func List(ctx context.Context, s Store, l Lister, now time.Time) (Listing, error
 		if state == "" {
 			state = StateQueued
 		}
-		res.Rows = append(res.Rows, Row{Ref: e.Branch, Title: e.Title, State: state, Age: now.Sub(e.Queued), Reason: e.Reason})
+		res.Rows = append(res.Rows, Row{Ref: e.Branch, Title: e.Title, State: state, Age: now.Sub(e.Queued), Reason: e.Reason, Base: e.Base})
 	}
 	// Entries that need an engineer come first: they block what is stacked on them.
 	sort.SliceStable(res.Rows, func(i, j int) bool {
@@ -103,6 +115,15 @@ func (l Listing) Write(w io.Writer) {
 	}
 	for _, r := range l.Rows {
 		line := fmt.Sprintf("%-18s %-16s %-5s %s", r.Ref, r.State, age(r.Age), r.Title)
+		if r.Base != "" {
+			line += " (on " + r.Base + ")"
+		}
+		if r.Change != "" {
+			line += " [change: " + r.Change + "]"
+		}
+		if r.Reflow != "" {
+			line += " [reflow: " + r.Reflow + "]"
+		}
 		if r.Reason != "" {
 			line += " — " + r.Reason
 		}
@@ -121,4 +142,12 @@ func age(d time.Duration) string {
 		return fmt.Sprintf("%dh", int(d/time.Hour))
 	}
 	return fmt.Sprintf("%dd", int(d/(24*time.Hour)))
+}
+
+func lastChange(cs []Change, now time.Time) string {
+	if len(cs) == 0 {
+		return ""
+	}
+	c := cs[len(cs)-1]
+	return c.Kind + " " + age(now.Sub(c.At)) + " ago"
 }

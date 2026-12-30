@@ -260,3 +260,34 @@ func (f *File) heldForRework(ctx context.Context, m Merger, e *Entry, from strin
 	}
 	return fmt.Sprintf("change in %s needs %d lines of rework, above %d, and nothing supports it", from, n, rework)
 }
+
+// LogName is the reflow log, kept beside the state file.
+const LogName = "reflow.log"
+
+// logReflows appends one line per reflow: clean, resolved by the agent, or
+// stopped with the reason. A failure to write the log never stops a reflow.
+func (r *Raiser) logReflows(f *File, rs []Reflowed) {
+	if len(rs) == 0 {
+		return
+	}
+	var b strings.Builder
+	now := r.Now()
+	for _, x := range rs {
+		how := "stopped: " + x.Why
+		if x.Clean {
+			how = "clean"
+			if i := f.Find(x.Branch); i >= 0 {
+				if rf := f.Entries[i].Reflows; len(rf) >= 2 && strings.HasPrefix(rf[len(rf)-2].Kind, "resolved") && rf[len(rf)-2].At.Equal(now) {
+					how = "resolved by agent"
+				}
+			}
+		}
+		fmt.Fprintf(&b, "%s %s <- %s %s\n", now.UTC().Format(time.RFC3339), x.Branch, x.From, how)
+	}
+	fh, err := os.OpenFile(filepath.Join(filepath.Dir(r.Store.Path), LogName), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer fh.Close()
+	_, _ = fh.WriteString(b.String())
+}
