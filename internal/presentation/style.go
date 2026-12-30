@@ -2,6 +2,7 @@ package presentation
 
 import (
 	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 
 	"fireplace/internal/activity"
 )
@@ -9,11 +10,11 @@ import (
 var plainFill = lipgloss.NewStyle()
 
 var (
-	accent = lipgloss.Color("208")
-	muted  = lipgloss.Color("244")
-	good   = lipgloss.Color("42")
-	bad    = lipgloss.Color("203")
-	warn   = lipgloss.Color("220")
+	accent = role("accent")
+	muted  = role("muted")
+	good   = role("success")
+	bad    = role("error")
+	warn   = role("warning")
 
 	promptStyle = lipgloss.NewStyle().Foreground(accent).Bold(true)
 	mutedStyle  = lipgloss.NewStyle().Foreground(muted)
@@ -22,28 +23,37 @@ var (
 
 type skin struct {
 	bg, fg, soft lipgloss.Color
+	bg256        lipgloss.Color // the box fill where the terminal lacks 24-bit colour
 	dim          bool
 }
 
+func boxSkin(r string) skin {
+	return skin{bg: tint(r), bg256: fallback256[r], fg: role("text"), soft: role("subtext")}
+}
+
 var (
-	caramel  = skin{bg: "#5C4430", fg: "#F3E5D2", soft: "#D4BB9F"}
-	espresso = skin{bg: "#3A2E28", fg: "#EFE4D6", soft: "#AE9C8B"}
-	sand     = skin{bg: "#4A4034", fg: "#EADFC8", soft: "#C6B89B"}
-	plum     = skin{bg: "#41374F", fg: "#E8E0F2", soft: "#BCB0D6"}
-	stone    = skin{bg: "#454240", fg: "#ECE8E3", soft: "#C0BAB1"}
-	honey    = skin{bg: "#51442A", fg: "#F3E6BF", soft: "#CFBE86"}
-	brick    = skin{bg: "#5E3733", fg: "#F7DCD7", soft: "#DDB3AD"}
+	caramel  = boxSkin("accent")
+	espresso = skin{bg: blend(role("text"), role("background"), 0.08), bg256: fallback256["text"], fg: role("text"), soft: role("subtext")}
+	sand     = boxSkin("muted")
+	plum     = boxSkin("keyword")
+	stone    = skin{bg: blend(role("border"), role("background"), 0.6), bg256: fallback256["border"], fg: role("text"), soft: role("subtext")}
+	honey    = boxSkin("warning")
+	brick    = boxSkin("error")
 	boxSkins = []skin{caramel, espresso, sand, plum, stone, honey, brick}
 )
 
-const (
-	okInk      = lipgloss.Color("#86D4A3")
-	failInk    = lipgloss.Color("#F8AAA2")
-	cautionInk = lipgloss.Color("#E8BB63")
+var (
+	okInk      = role("success")
+	failInk    = role("error")
+	cautionInk = role("warning")
 )
 
 func (s skin) style(fg lipgloss.Color) lipgloss.Style {
-	return lipgloss.NewStyle().Background(s.bg).Foreground(fg).Faint(s.dim)
+	bg := s.bg
+	if lipgloss.ColorProfile() != termenv.TrueColor && s.bg256 != "" {
+		bg = s.bg256
+	}
+	return lipgloss.NewStyle().Background(bg).Foreground(fg).Faint(s.dim)
 }
 
 func (s skin) plain() lipgloss.Style   { return s.style(s.fg) }
