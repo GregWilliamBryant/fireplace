@@ -313,3 +313,42 @@ func TestWholeStackMergedAndDeleted(t *testing.T) {
 		t.Fatalf("e not raised")
 	}
 }
+
+func TestTakeEvaluatesWhileASlotIsFree(t *testing.T) {
+	h := &fakeHost{open: 1}
+	r, st := setup(t, h, &fakeRepo{sizes: map[string]int{"a": 10}}, ent("a", "main"))
+	res, err := r.Take(context.Background())
+	if err != nil || len(res.Raised) != 1 {
+		t.Fatalf("%+v, %v", res, err)
+	}
+	if f, _ := st.Load(); f.Evaluated.IsZero() {
+		t.Error("the evaluation time was not recorded")
+	}
+}
+
+func TestTakeAtTheLimitWaitsAnHour(t *testing.T) {
+	h := &fakeHost{open: 3}
+	r, _ := setup(t, h, &fakeRepo{sizes: map[string]int{"a": 10}}, ent("a", "main"))
+	ctx := context.Background()
+	if _, err := r.Take(ctx); err != nil { // never evaluated: evaluates
+		t.Fatal(err)
+	}
+	h.calls = 0
+	if _, err := r.Take(ctx); err != nil || h.calls != 1 { // only the open count is read
+		t.Fatalf("calls %d, %v", h.calls, err)
+	}
+	h.open = 2 // a slot frees: evaluated at once, however recent the last
+	if res, err := r.Take(ctx); err != nil || len(res.Raised) != 1 {
+		t.Fatalf("%+v, %v", res, err)
+	}
+}
+
+func TestTakeAtTheLimitEvaluatesAfterAnHour(t *testing.T) {
+	h := &fakeHost{open: 3}
+	r, st := setup(t, h, &fakeRepo{}, ent("a", "main"))
+	_ = st.Update(func(f *File) error { f.Evaluated = r.Now().Add(-time.Hour); return nil })
+	h.calls = 0
+	if _, err := r.Take(context.Background()); err != nil || h.calls < 2 {
+		t.Fatalf("calls %d, %v", h.calls, err)
+	}
+}

@@ -131,7 +131,7 @@ func runGH(ctx context.Context, args ...string) ([]byte, error) {
 // Remotes lists the current user's pull requests in any state, keyed by head
 // branch, so GitHub can be authoritative over the state file.
 func (g GH) Remotes(ctx context.Context) (map[string]Remote, error) {
-	out, err := g.run(ctx, "pr", "list", "--author", "@me", "--state", "all", "--limit", "1000", "--json", "number,headRefName,state")
+	out, err := g.run(ctx, "pr", "list", "--author", "@me", "--state", "all", "--limit", "1000", "--json", "number,headRefName,state,headRefOid,reviewDecision,comments,reviews")
 	if err != nil {
 		return nil, fmt.Errorf("gh pr list: %w", err)
 	}
@@ -139,13 +139,20 @@ func (g GH) Remotes(ctx context.Context) (map[string]Remote, error) {
 		Number int    `json:"number"`
 		Head   string `json:"headRefName"`
 		State  string `json:"state"`
+		Oid    string `json:"headRefOid"`
+		Review string `json:"reviewDecision"`
+		// Only the counts are read.
+		Comments []json.RawMessage `json:"comments"`
+		Reviews  []json.RawMessage `json:"reviews"`
 	}
 	if err := json.Unmarshal(out, &list); err != nil {
 		return nil, fmt.Errorf("gh pr list: unreadable output: %w", err)
 	}
 	m := make(map[string]Remote, len(list))
 	for _, p := range list {
-		m[p.Head] = Remote{Number: p.Number, Open: p.State == "OPEN", Merged: p.State == "MERGED"}
+		m[p.Head] = Remote{Number: p.Number, Open: p.State == "OPEN", Merged: p.State == "MERGED", Seen: Seen{
+			Head: p.Oid, Comments: len(p.Comments), Reviews: len(p.Reviews), Changes: p.Review == "CHANGES_REQUESTED",
+		}}
 	}
 	return m, nil
 }
