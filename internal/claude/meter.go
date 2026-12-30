@@ -81,6 +81,7 @@ type Meter struct {
 	mu             sync.Mutex
 	spent          usage.Spend
 	limited        bool
+	session        string
 	fiveHour       usage.Window // as last reported by any session
 	weekly         usage.Window
 	fiveAt, weekAt time.Time // when they were reported
@@ -95,6 +96,8 @@ func (m *Meter) Observe(e event.Event) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	switch e := e.(type) {
+	case event.SessionStarted:
+		m.session = e.ID
 	case event.Completed:
 		m.spent = e.Spend
 		m.limited = m.limited || e.LimitReached
@@ -116,7 +119,7 @@ func (m *Meter) Begin(ctx context.Context) func(context.Context) usage.Measureme
 	started := m.now().Round(0)
 
 	m.mu.Lock()
-	m.spent, m.limited = usage.Spend{}, false
+	m.spent, m.limited, m.session = usage.Spend{}, false, ""
 	// What a session has said since the reading was taken is newer than it.
 	before := func(read, said usage.Window, saidAt time.Time) usage.Point {
 		w := read
@@ -148,7 +151,7 @@ func (m *Meter) Begin(ctx context.Context) func(context.Context) usage.Measureme
 		}
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		out.Spend, out.LimitReached = m.spent, m.limited
+		out.Spend, out.LimitReached, out.Session = m.spent, m.limited, m.session
 		out.FiveHour.After, out.Weekly.After = point(late.FiveHour), point(late.Weekly)
 		if !m.fiveAt.IsZero() {
 			out.FiveHour.After = point(m.fiveHour)
