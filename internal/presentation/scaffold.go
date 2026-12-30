@@ -29,10 +29,7 @@ func title(width int) string {
 // statusBar lays the zones out in one line separated by dividers. Where they do
 // not fit, the least important are dropped first, then the rest is cut to width.
 func statusBar(zones []zone, width int) string {
-	for {
-		if widthOfZones(zones) <= width {
-			break
-		}
+	for widthOfZones(zones) > width {
 		drop := -1
 		for i, z := range zones {
 			if z.rank > 0 && (drop < 0 || z.rank >= zones[drop].rank) {
