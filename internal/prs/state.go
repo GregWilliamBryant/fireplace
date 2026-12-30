@@ -46,6 +46,9 @@ type Entry struct {
 	Reflows []Change `json:"reflows,omitempty"`
 	// Resolves counts agent attempts at the current reflow conflict.
 	Resolves int `json:"resolves,omitempty"`
+	// Answered records that an engineer answered a hold on a large rework, so
+	// the next reflow proceeds; it clears once the merge is made.
+	Answered bool `json:"answered,omitempty"`
 }
 
 // Seen is the observable state of a pull request, compared between evaluations.
@@ -224,6 +227,10 @@ func (f *File) Retry() {
 	for i := range f.Entries {
 		if e := &f.Entries[i]; e.Raised.IsZero() && e.Failures > 0 && e.State == StateNeedsEngineer {
 			e.Failures, e.State = 0, StateQueued
+		}
+		// An engineer's answer resumes a stopped reflow from where it stopped.
+		if e := &f.Entries[i]; !e.Raised.IsZero() && e.State == StateNeedsEngineer {
+			e.State, e.Reason, e.Resolves, e.Answered = "", "", 0, true
 		}
 	}
 }

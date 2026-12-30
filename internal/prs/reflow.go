@@ -126,7 +126,7 @@ type Reflowed struct {
 // it, in stack order. An entry whose base was merged moves onto the default
 // branch. A conflict marks the entry and leaves everything above it alone.
 // It makes no model request.
-func (f *File) Reflow(ctx context.Context, remote map[string]Remote, m Merger, verify Verifier, def string, now time.Time, res Resolver, maxResolve int) []Reflowed {
+func (f *File) Reflow(ctx context.Context, remote map[string]Remote, m Merger, verify Verifier, def string, now time.Time, res Resolver, maxResolve, rework int) []Reflowed {
 	var out []Reflowed
 	blocked := map[string]bool{}
 	for _, s := range f.Stack(remote) {
@@ -145,6 +145,12 @@ func (f *File) Reflow(ctx context.Context, remote map[string]Remote, m Merger, v
 			from = def
 		}
 		if from == "" {
+			continue
+		}
+		if why := f.heldForRework(ctx, m, e, from, remote, rework); why != "" {
+			e.State, e.Reason = StateNeedsEngineer, why
+			blocked[e.Branch] = true
+			out = append(out, Reflowed{Branch: e.Branch, From: from, Why: why})
 			continue
 		}
 		got, err := m.MergeInto(ctx, e.Branch, from, verify)
@@ -180,12 +186,77 @@ func (f *File) Reflow(ctx context.Context, remote map[string]Remote, m Merger, v
 			// Transient: try again at the next evaluation.
 			blocked[e.Branch] = true
 		case got == MergeClean:
-			e.Base, e.Resolves = from, 0
+			e.Base, e.Resolves, e.Answered = from, 0, false
 			e.Reflows = append(e.Reflows, Change{Kind: "merged " + from, At: now})
 			out = append(out, Reflowed{Branch: e.Branch, From: from, Clean: true})
 		default:
-			e.Base, e.Resolves = from, 0
+			e.Base, e.Resolves, e.Answered = from, 0, false
 		}
 	}
 	return out
+}
+
+// Measurer sizes the change a merge would bring into a branch.
+type Measurer interface {
+	// Rework is the added plus deleted lines origin/from holds that
+	// origin/branch lacks.
+	Rework(ctx context.Context, branch, from string) (int, error)
+}
+
+// Rework implements Measurer from the changes since the two branches diverged.
+func (g Git) Rework(ctx context.Context, branch, from string) (int, error) {
+	if _, err := g.run(ctx, "fetch", "origin", branch, from); err != nil {
+		return 0, err
+	}
+	out, err := g.run(ctx, "merge-base", "origin/"+branch, "origin/"+from)
+	if err != nil {
+		return 0, err
+	}
+	return g.Size(ctx, strings.TrimSpace(string(out)), "origin/"+from, nil)
+}
+
+// Supported reports whether the change a pull request made is supported, and
+// by what. A change supports the spec's direction when it answers a review
+// that requested changes: the push followed the request. A comment supports it
+// when one was added after the last push. Both come from recorded changes, so
+// no model is asked.
+func (e Entry) Supported() (string, bool) {
+	var pushed, requested, commented time.Time
+	for _, c := range e.Changes {
+		switch c.Kind {
+		case ChangePushed:
+			pushed = c.At
+		case ChangeRequested:
+			requested = c.At
+		case ChangeComment:
+			commented = c.At
+		}
+	}
+	switch {
+	case !pushed.IsZero() && !commented.Before(pushed) && !commented.IsZero():
+		return "a comment on the pull request supports the change", true
+	case !pushed.IsZero() && requested.Before(pushed) && !requested.IsZero():
+		return "the change answers a review that requested changes", true
+	}
+	return "", false
+}
+
+// heldForRework returns why entry e waits for an engineer instead of taking a
+// change from a branch of the stack: the change is large, unsupported and
+// nobody answered yet. Merging the default branch is never held, as a merged
+// pull request was already accepted.
+func (f *File) heldForRework(ctx context.Context, m Merger, e *Entry, from string, remote map[string]Remote, rework int) string {
+	i := f.Find(from)
+	ms, ok := m.(Measurer)
+	if rework < 1 || !ok || e.Answered || i < 0 || remote[from].Merged {
+		return ""
+	}
+	if _, ok := f.Entries[i].Supported(); ok {
+		return ""
+	}
+	n, err := ms.Rework(ctx, e.Branch, from)
+	if err != nil || n <= rework {
+		return ""
+	}
+	return fmt.Sprintf("change in %s needs %d lines of rework, above %d, and nothing supports it", from, n, rework)
 }

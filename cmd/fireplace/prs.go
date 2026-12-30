@@ -29,6 +29,7 @@ func newRaiser(dir string, cfg config.Config) *prs.Raiser {
 		Merge:      prs.Git{Dir: dir},
 		Resolve:    &agentResolver{dir: dir, cfg: cfg, git: prs.Git{Dir: dir}, verify: prs.MakeVerifier(dir)},
 		MaxResolve: cfg.PRs.MaxResolve,
+		Rework:     cfg.PRs.Rework,
 		Now:        time.Now,
 		Eval:       &prs.Evaluator{Config: cfg.PRs, Now: time.Now, Open: gh},
 	}

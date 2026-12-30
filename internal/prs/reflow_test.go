@@ -33,7 +33,7 @@ func raisedEntry(b, base string, at int) Entry {
 func TestReflowInStackOrderStopsAtConflict(t *testing.T) {
 	f := File{Entries: []Entry{raisedEntry("a", "main", 1), raisedEntry("b", "a", 2), raisedEntry("c", "b", 3), raisedEntry("d", "main", 4)}}
 	m := &fakeMerger{conflict: map[string]bool{"b": true}}
-	out := f.Reflow(context.Background(), nil, m, nil, "main", time.Unix(200, 0), nil, 0)
+	out := f.Reflow(context.Background(), nil, m, nil, "main", time.Unix(200, 0), nil, 0, 0)
 	if got := len(m.calls); got != 3 || m.calls[0] != "a<-main" || m.calls[1] != "b<-a" || m.calls[2] != "d<-main" {
 		t.Fatalf("calls = %v", m.calls)
 	}
@@ -48,7 +48,7 @@ func TestReflowInStackOrderStopsAtConflict(t *testing.T) {
 func TestReflowMovesOntoDefaultWhenBaseMerged(t *testing.T) {
 	f := File{Entries: []Entry{raisedEntry("a", "main", 1), raisedEntry("b", "a", 2)}}
 	m := &fakeMerger{}
-	f.Reflow(context.Background(), map[string]Remote{"a": {Merged: true}}, m, nil, "main", time.Unix(200, 0), nil, 0)
+	f.Reflow(context.Background(), map[string]Remote{"a": {Merged: true}}, m, nil, "main", time.Unix(200, 0), nil, 0, 0)
 	if len(m.calls) != 1 || m.calls[0] != "b<-main" || f.Entries[1].Base != "main" {
 		t.Fatalf("calls %v base %s", m.calls, f.Entries[1].Base)
 	}
@@ -57,7 +57,7 @@ func TestReflowMovesOntoDefaultWhenBaseMerged(t *testing.T) {
 func TestReflowSkipsUnraised(t *testing.T) {
 	f := File{Entries: []Entry{ent("a", "main")}}
 	m := &fakeMerger{}
-	f.Reflow(context.Background(), nil, m, nil, "main", time.Now(), nil, 0)
+	f.Reflow(context.Background(), nil, m, nil, "main", time.Now(), nil, 0, 0)
 	if len(m.calls) != 0 {
 		t.Fatalf("calls %v", m.calls)
 	}
@@ -157,7 +157,7 @@ func TestReflowAgentResolvesConflictThenResumes(t *testing.T) {
 	f := File{Entries: []Entry{raisedEntry("a", "main", 1), raisedEntry("b", "a", 2)}}
 	m := &fakeMerger{conflict: map[string]bool{"a": true}}
 	r := &fakeResolver{m: m, fixAt: 1}
-	f.Reflow(context.Background(), nil, m, nil, "main", time.Unix(200, 0), r, 2)
+	f.Reflow(context.Background(), nil, m, nil, "main", time.Unix(200, 0), r, 2, 0)
 	if len(r.calls) != 1 || r.calls[0].Branch != "a" || f.Entries[0].State != "" || f.Entries[0].Resolves != 0 {
 		t.Fatalf("calls %+v entry %+v", r.calls, f.Entries[0])
 	}
@@ -170,8 +170,52 @@ func TestReflowAgentGivesUpAfterAttempts(t *testing.T) {
 	f := File{Entries: []Entry{raisedEntry("a", "main", 1), raisedEntry("b", "a", 2)}}
 	m := &fakeMerger{conflict: map[string]bool{"a": true}}
 	r := &fakeResolver{m: m}
-	f.Reflow(context.Background(), nil, m, nil, "main", time.Unix(200, 0), r, 2)
+	f.Reflow(context.Background(), nil, m, nil, "main", time.Unix(200, 0), r, 2, 0)
 	if len(r.calls) != 2 || f.Entries[0].State != StateNeedsEngineer || f.Entries[1].State != "" {
 		t.Fatalf("calls %d entries %+v", len(r.calls), f.Entries)
+	}
+}
+
+type sizedMerger struct {
+	fakeMerger
+	n int
+}
+
+func (m *sizedMerger) Rework(context.Context, string, string) (int, error) { return m.n, nil }
+
+func TestReflowHoldsLargeUnsupportedRework(t *testing.T) {
+	f := File{Entries: []Entry{raisedEntry("a", "main", 1), raisedEntry("b", "a", 2)}}
+	m := &sizedMerger{n: 600}
+	f.Reflow(context.Background(), nil, m, nil, "main", time.Unix(200, 0), nil, 0, 500)
+	if f.Entries[1].State != StateNeedsEngineer || f.Entries[1].Reason == "" {
+		t.Fatalf("entry %+v", f.Entries[1])
+	}
+	for _, c := range m.calls {
+		if c == "b<-a" {
+			t.Fatalf("merged held change: %v", m.calls)
+		}
+	}
+}
+
+func TestReflowRespectsThresholdSupportAndAnswer(t *testing.T) {
+	run := func(n int, mod func(*File)) Entry {
+		f := File{Entries: []Entry{raisedEntry("a", "main", 1), raisedEntry("b", "a", 2)}}
+		mod(&f)
+		f.Reflow(context.Background(), nil, &sizedMerger{n: n}, nil, "main", time.Unix(200, 0), nil, 0, 500)
+		return f.Entries[1]
+	}
+	none := func(*File) {}
+	if e := run(500, none); e.State != "" {
+		t.Fatalf("at threshold held: %+v", e)
+	}
+	supported := func(f *File) {
+		f.Entries[0].Changes = []Change{{Kind: ChangePushed, At: time.Unix(10, 0)}, {Kind: ChangeComment, At: time.Unix(11, 0)}}
+	}
+	if e := run(900, supported); e.State != "" {
+		t.Fatalf("supported change held: %+v", e)
+	}
+	answered := func(f *File) { f.Entries[1].Answered = true }
+	if e := run(900, answered); e.State != "" || e.Answered {
+		t.Fatalf("answered change held: %+v", e)
 	}
 }
