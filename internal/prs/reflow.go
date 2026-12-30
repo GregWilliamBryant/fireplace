@@ -288,6 +288,6 @@ func (r *Raiser) logReflows(f *File, rs []Reflowed) {
 	if err != nil {
 		return
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	_, _ = fh.WriteString(b.String())
 }
