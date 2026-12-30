@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
 )
 
 // Host is GitHub as the raiser needs it.

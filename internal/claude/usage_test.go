@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"fireplace/internal/event"
-	"fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
 )
 
 func window(used float64, resets int64) usage.Window {

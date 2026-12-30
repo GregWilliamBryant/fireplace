@@ -9,7 +9,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
 )
 
 func luminance(c lipgloss.Color) float64 {

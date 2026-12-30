@@ -17,9 +17,9 @@ import (
 	"strings"
 	"time"
 
-	"fireplace/internal/communication"
-	"fireplace/internal/config"
-	"fireplace/internal/policy"
+	"github.com/GregWilliamBryant/fireplace/internal/communication"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/policy"
 )
 
 const (

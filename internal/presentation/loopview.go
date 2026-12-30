@@ -9,10 +9,10 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 
-	"fireplace/internal/activity"
-	"fireplace/internal/compose"
-	"fireplace/internal/event"
-	"fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/activity"
+	"github.com/GregWilliamBryant/fireplace/internal/compose"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
 )
 
 type (

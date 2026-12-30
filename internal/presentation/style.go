@@ -4,7 +4,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 
-	"fireplace/internal/activity"
+	"github.com/GregWilliamBryant/fireplace/internal/activity"
 )
 
 var plainFill = lipgloss.NewStyle()

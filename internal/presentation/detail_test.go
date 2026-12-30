@@ -6,9 +6,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"fireplace/internal/loop"
-	"fireplace/internal/transcript"
-	"fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/transcript"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
 )
 
 func press(d detail, count int, keys ...string) detail {

@@ -8,8 +8,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"fireplace/internal/event"
-	"fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
 )
 
 // UsageSource reads the account's usage, normally a shared usage.Reader's Read.

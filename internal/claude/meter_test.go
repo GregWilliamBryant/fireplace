@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
 )
 
 func TestSpendTellsUnknownFromZero(t *testing.T) {

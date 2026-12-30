@@ -3,7 +3,7 @@ package claude
 import (
 	"strings"
 
-	"fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
 )
 
 // WithoutModel returns args less any --model flag, so that Claude's default

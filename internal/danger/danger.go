@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"fireplace/internal/policy"
+	"github.com/GregWilliamBryant/fireplace/internal/policy"
 )
 
 const (

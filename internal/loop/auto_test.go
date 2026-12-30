@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
 )
 
 // autoRun runs Auto over root with a fake agent: each spec's step says how each

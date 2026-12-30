@@ -13,8 +13,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"fireplace/internal/event"
-	"fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
 )
 
 var sample = loop.Status{

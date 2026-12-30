@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
 )
 
 // Git runs git in the repository and returns stdout; nil Run uses the real

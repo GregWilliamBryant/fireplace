@@ -6,7 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
 )
 
 // browser is detail mode over recorded iterations, with no loop behind it.

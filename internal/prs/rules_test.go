@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
 )
 
 type fakeOpen struct {

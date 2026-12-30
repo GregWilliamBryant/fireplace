@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
 )
 
 func sha(t *testing.T, g Git, rev string) string {

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
 )
 
 // Pacer holds iterations back so that the 5-hour allowance lasts until its reset.

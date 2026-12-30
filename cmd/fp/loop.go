@@ -11,13 +11,13 @@ import (
 
 	"github.com/charmbracelet/x/term"
 
-	"fireplace/internal/claude"
-	"fireplace/internal/communication"
-	"fireplace/internal/config"
-	"fireplace/internal/event"
-	"fireplace/internal/loop"
-	"fireplace/internal/presentation"
-	"fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/claude"
+	"github.com/GregWilliamBryant/fireplace/internal/communication"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/presentation"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
 )
 
 // isTerminal reports whether out can hold a pinned header.

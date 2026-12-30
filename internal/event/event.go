@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
 )
 
 type Event interface{ event() }

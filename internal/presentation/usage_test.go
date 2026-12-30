@@ -10,9 +10,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"fireplace/internal/event"
-	"fireplace/internal/loop"
-	"fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
 )
 
 func window(used float64, resets time.Time) usage.Window {

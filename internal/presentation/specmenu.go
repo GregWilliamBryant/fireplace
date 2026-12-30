@@ -10,7 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
 )
 
 // SpecSource is where /specs reads the specs and how it starts one.

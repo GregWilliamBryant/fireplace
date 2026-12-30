@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"fireplace/internal/event"
-	"fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
 )
 
 // spend reads what a result message says the session used. modelUsage covers

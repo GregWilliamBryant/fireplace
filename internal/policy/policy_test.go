@@ -95,7 +95,7 @@ func TestShellCommands(t *testing.T) {
 		"rm sub/*.o", "cp main.go sub/", "mv main.go sub/main.go",
 		"find sub -name '*.o' -delete", "cd sub || exit 1; touch ../x", "find sub -type f -exec grep x {} ;",
 		"bash -c 'touch a'", "bash scripts/build.sh", "bash --version", "timeout 10 go test ./...",
-		"env CGO_ENABLED=0 go build -o bin/fp ./cmd/fireplace", "sed -i s/a/b/ main.go",
+		"env CGO_ENABLED=0 go build -o bin/fp ./cmd/fp", "sed -i s/a/b/ main.go",
 		"sed -i -e s/a/b/ main.go", "sed -n 1,5p /etc/hosts", "cat <<'EOF' > notes.md\nrm -rf /\nEOF",
 		"X=1 go env", "for f in a b; do echo \"$f\"; done", "curl -s https://example.com",
 		"ls | xargs grep x", "git -C sub status", "git config user.name x", "git config --global --list",

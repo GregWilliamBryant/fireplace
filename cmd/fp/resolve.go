@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"fireplace/internal/claude"
-	"fireplace/internal/communication"
-	"fireplace/internal/config"
-	"fireplace/internal/danger"
-	"fireplace/internal/event"
-	"fireplace/internal/loop"
-	"fireplace/internal/prs"
+	"github.com/GregWilliamBryant/fireplace/internal/claude"
+	"github.com/GregWilliamBryant/fireplace/internal/communication"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/danger"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/prs"
 )
 
 // agentResolver resolves a reflow conflict by running the agent in a temporary

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
 )
 
 var windowReset = time.Date(2026, 12, 17, 13, 0, 0, 0, time.UTC)

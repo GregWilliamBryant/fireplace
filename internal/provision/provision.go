@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os/exec"
 
-	"fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
 )
 
 // WorkingFolder writes the project-local config, or keeps the one already there.

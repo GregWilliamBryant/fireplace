@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
 )
 
 // resetRun is a run whose sessions and usage readings are scripted.

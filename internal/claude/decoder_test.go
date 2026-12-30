@@ -3,7 +3,7 @@ package claude
 import (
 	"testing"
 
-	"fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
 )
 
 func TestDecodesTextAndContext(t *testing.T) {

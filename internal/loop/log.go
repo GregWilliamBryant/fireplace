@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
 )
 
 // Record is one iteration, written to the log as a line of JSON.

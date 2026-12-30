@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
 )
 
 func refusals(t *testing.T, d *decoder, content string, isError bool) []event.Denied {

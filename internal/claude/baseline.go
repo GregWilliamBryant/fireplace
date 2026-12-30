@@ -15,9 +15,9 @@ import (
 	"slices"
 	"strings"
 
-	"fireplace/internal/config"
-	"fireplace/internal/danger"
-	"fireplace/internal/policy"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/danger"
+	"github.com/GregWilliamBryant/fireplace/internal/policy"
 )
 
 const (

@@ -16,7 +16,7 @@
 ## Commands
 - Default (`make`): lint, build, test, then install every tool into `GOBIN`
 - Lint: `make lint` (gofmt check, `go vet`, golangci-lint if present)
-- Build: `make build` (writes `bin/fp`; tool `fireplace`, command `fp` via `cmd/fireplace/command`)
+- Build: `make build` (writes `bin/fp`; config and state use the tool name `fireplace`)
 - Test: `make test`
 - Install: `make install`
 - Clean: `make clean`
@@ -24,4 +24,4 @@
 ## Tool conventions
 Config follows the Go tool standards: shared `~/.config/tools/fireplace/config.json`, project-local `.local/tools/fireplace/config-local.json` (wins on conflict). Missing config means defaults.
 
-Go 1.24 module `fireplace`; entry point `cmd/fireplace` (command `fp`), packages under `internal/`.
+Go 1.26 module `github.com/GregWilliamBryant/fireplace`; entry point `cmd/fp`, packages under `internal/`.

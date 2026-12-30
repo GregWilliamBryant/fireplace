@@ -5,9 +5,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"fireplace/internal/activity"
-	"fireplace/internal/compose"
-	"fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/activity"
+	"github.com/GregWilliamBryant/fireplace/internal/compose"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
 )
 
 // What a loop's display holds, however long the run is.

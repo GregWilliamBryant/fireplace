@@ -3,7 +3,7 @@ package claude
 import (
 	"encoding/json"
 
-	"fireplace/internal/policy"
+	"github.com/GregWilliamBryant/fireplace/internal/policy"
 )
 
 // toolActions says what each of Claude's tools does. A tool that is not listed

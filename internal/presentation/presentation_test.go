@@ -7,8 +7,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"fireplace/internal/activity"
-	"fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/activity"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
 )
 
 func TestRapidReadsConsolidateIntoOneBox(t *testing.T) {

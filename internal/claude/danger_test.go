@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"fireplace/internal/danger"
-	"fireplace/internal/policy"
+	"github.com/GregWilliamBryant/fireplace/internal/danger"
+	"github.com/GregWilliamBryant/fireplace/internal/policy"
 )
 
 type fakeRecorder struct {

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"fireplace/internal/event"
-	"fireplace/internal/policy"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/policy"
 )
 
 const structuredOutputTool = "StructuredOutput"

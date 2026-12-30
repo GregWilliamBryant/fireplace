@@ -13,14 +13,14 @@ import (
 	"syscall"
 	"time"
 
-	"fireplace/internal/claude"
-	"fireplace/internal/communication"
-	"fireplace/internal/config"
-	"fireplace/internal/loop"
-	"fireplace/internal/presentation"
-	"fireplace/internal/provision"
-	"fireplace/internal/usage"
-	"fireplace/internal/verify"
+	"github.com/GregWilliamBryant/fireplace/internal/claude"
+	"github.com/GregWilliamBryant/fireplace/internal/communication"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/presentation"
+	"github.com/GregWilliamBryant/fireplace/internal/provision"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/verify"
 )
 
 const synopsis = `usage: fp [flags] [message]

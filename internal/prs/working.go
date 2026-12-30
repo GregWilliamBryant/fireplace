@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
 )
 
 // Working is the checked-out branch measured against its base.

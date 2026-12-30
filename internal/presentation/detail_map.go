@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"fireplace/internal/loop"
-	"fireplace/internal/transcript"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/transcript"
 )
 
 // openTranscript reads the transcript of a session; tests replace it.

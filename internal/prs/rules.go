@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
 )
 
 // States an entry can wait in, as `fp -prs` shows them.
