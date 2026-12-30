@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"fireplace/internal/activity"
+	"github.com/GregWilliamBryant/fireplace/internal/activity"
 )
 
 // subjectWidth bounds the subject (path, pattern or command) in a rollup title.

@@ -6,7 +6,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"fireplace/internal/activity"
+	"github.com/GregWilliamBryant/fireplace/internal/activity"
 )
 
 const (

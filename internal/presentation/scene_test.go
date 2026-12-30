@@ -9,7 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
 )
 
 type silentConversation struct{}

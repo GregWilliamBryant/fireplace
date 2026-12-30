@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
 )
 
 type Kind int

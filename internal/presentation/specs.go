@@ -6,7 +6,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
 )
 
 // SpecList is one line for each spec, in the order given. A symbol marks where

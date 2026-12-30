@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"fireplace/internal/claude"
-	"fireplace/internal/communication"
-	"fireplace/internal/config"
-	"fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/claude"
+	"github.com/GregWilliamBryant/fireplace/internal/communication"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
 )
 
 const roundTripTimeout = 2 * time.Minute

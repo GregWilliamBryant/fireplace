@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"fireplace/internal/claude"
-	"fireplace/internal/config"
-	"fireplace/internal/event"
-	"fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/claude"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
 )
 
 const fakeClaude = "FP_TEST_FAKE_CLAUDE"

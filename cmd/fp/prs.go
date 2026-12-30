@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"fireplace/internal/config"
-	"fireplace/internal/loop"
-	"fireplace/internal/policy"
-	"fireplace/internal/prs"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/policy"
+	"github.com/GregWilliamBryant/fireplace/internal/prs"
 )
 
 func newRaiser(dir string, cfg config.Config) *prs.Raiser {

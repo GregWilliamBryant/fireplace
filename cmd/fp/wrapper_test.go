@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"fireplace/internal/config"
-	"fireplace/internal/loop"
-	"fireplace/internal/prs"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/prs"
 )
 
 func gitIn(t *testing.T, dir string, args ...string) string {

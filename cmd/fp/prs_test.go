@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"fireplace/internal/prs"
+	"github.com/GregWilliamBryant/fireplace/internal/prs"
 )
 
 func TestQueueRecordsTheBranchWithoutRaising(t *testing.T) {

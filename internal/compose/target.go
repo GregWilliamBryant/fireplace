@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"fireplace/internal/activity"
+	"github.com/GregWilliamBryant/fireplace/internal/activity"
 )
 
 var kinds = map[string]activity.Kind{

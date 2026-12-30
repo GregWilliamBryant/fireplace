@@ -3,7 +3,7 @@ package presentation
 import (
 	"fmt"
 
-	"fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
 )
 
 // tableRow is one iteration's figures. ok is false when the record carries no

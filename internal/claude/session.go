@@ -15,8 +15,8 @@ import (
 	"syscall"
 	"time"
 
-	"fireplace/internal/config"
-	"fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
 )
 
 const (

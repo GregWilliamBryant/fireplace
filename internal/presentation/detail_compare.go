@@ -3,8 +3,8 @@ package presentation
 import (
 	"fmt"
 
-	"fireplace/internal/loop"
-	"fireplace/internal/transcript"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/transcript"
 )
 
 // reuse splits this context against the previous one: reused tokens were

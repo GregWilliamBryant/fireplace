@@ -9,7 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 
-	"fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
 )
 
 func withColour(t *testing.T) {

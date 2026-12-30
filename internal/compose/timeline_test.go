@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"fireplace/internal/activity"
-	"fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/activity"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
 )
 
 var origin = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)

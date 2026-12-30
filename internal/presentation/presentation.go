@@ -7,7 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
 )
 
 type Conversation interface {

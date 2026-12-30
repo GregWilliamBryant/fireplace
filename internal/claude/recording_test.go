@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"fireplace/internal/danger"
-	"fireplace/internal/policy"
+	"github.com/GregWilliamBryant/fireplace/internal/danger"
+	"github.com/GregWilliamBryant/fireplace/internal/policy"
 )
 
 // brokenRecorder fails at every write, by error or by crashing.

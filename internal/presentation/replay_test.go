@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"fireplace/internal/activity"
-	"fireplace/internal/claude"
-	"fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/activity"
+	"github.com/GregWilliamBryant/fireplace/internal/claude"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
 )
 
 const investigationPrompt = "Search for pending in internal/compose, read the files, run go vet, then explain."

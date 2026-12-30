@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
 )
 
 // A frame of a loop's display holding as much as it will.

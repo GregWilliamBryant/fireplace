@@ -3,7 +3,7 @@ package presentation
 import (
 	"strings"
 
-	"fireplace/internal/activity"
+	"github.com/GregWilliamBryant/fireplace/internal/activity"
 )
 
 type verbs struct{ active, done string }

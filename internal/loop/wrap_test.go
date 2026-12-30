@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
 )
 
 // branchEnv is a branch the wrap-up tests drive by hand.

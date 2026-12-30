@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"fireplace/internal/danger"
-	"fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/danger"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
 )
 
 func TestDangerRecorderPlacesTheDenialInTheLoop(t *testing.T) {

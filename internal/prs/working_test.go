@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
 )
 
 func TestWorkingSizeIsAgainstTheNearestQueuedAncestor(t *testing.T) {

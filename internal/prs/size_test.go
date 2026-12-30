@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
 )
 
 func repo(t *testing.T) Git {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
 )
 
 func valueAfter(args []string, flag string) (string, bool) {

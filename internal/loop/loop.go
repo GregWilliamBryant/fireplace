@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"time"
 
-	"fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
 )
 
 // DefaultLimit is the most iterations a run makes unless told otherwise.

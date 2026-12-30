@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"fireplace/internal/activity"
+	"github.com/GregWilliamBryant/fireplace/internal/activity"
 )
 
 func TestRelPathKeepsFileName(t *testing.T) {

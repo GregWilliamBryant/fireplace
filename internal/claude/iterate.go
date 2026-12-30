@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"fireplace/internal/config"
-	"fireplace/internal/event"
-	"fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
 )
 
 // exitGrace is how long claude has to exit after its result before it is ended.

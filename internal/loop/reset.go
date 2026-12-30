@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
 )
 
 var (

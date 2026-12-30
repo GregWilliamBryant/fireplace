@@ -171,7 +171,7 @@ typed Enter would otherwise scroll the header away. When output is not a
 terminal, each activity is printed as unstyled summary lines once it is over, and
 the header as a line at the start and end of each iteration. Terminal behaviour is
 tested on a pseudo-terminal, on Linux only
-(`cmd/fireplace/terminal_linux_test.go`).
+(`cmd/fp/terminal_linux_test.go`).
 
 ## Usage limits
 

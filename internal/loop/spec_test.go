@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
 )
 
 func TestFindSpec(t *testing.T) {

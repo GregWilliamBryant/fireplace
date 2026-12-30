@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"fireplace/internal/danger"
-	"fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/danger"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
 )
 
 // loopEnv tells the processes of an iteration which one they belong to.

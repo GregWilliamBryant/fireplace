@@ -1,4 +1,4 @@
-module fireplace
+module github.com/GregWilliamBryant/fireplace
 
 go 1.26.0
 

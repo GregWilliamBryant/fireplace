@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
 )
 
 const (

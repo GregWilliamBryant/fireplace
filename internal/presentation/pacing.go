@@ -3,7 +3,7 @@ package presentation
 import (
 	"time"
 
-	"fireplace/internal/activity"
+	"github.com/GregWilliamBryant/fireplace/internal/activity"
 )
 
 const (

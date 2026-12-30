@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"fireplace/internal/policy"
+	"github.com/GregWilliamBryant/fireplace/internal/policy"
 )
 
 const toolName = "fireplace"

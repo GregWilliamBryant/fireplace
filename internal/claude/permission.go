@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"fireplace/internal/danger"
-	"fireplace/internal/event"
-	"fireplace/internal/policy"
+	"github.com/GregWilliamBryant/fireplace/internal/danger"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/policy"
 )
 
 // The control messages are described in docs/standards/claude-permissions.md.

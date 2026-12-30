@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"fireplace/internal/event"
-	"fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/event"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
 )
 
 const usageTimeout = 20 * time.Second

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"fireplace/internal/loop"
+	"github.com/GregWilliamBryant/fireplace/internal/loop"
 )
 
 // Specs, reasons and paths are read from disk, so each line is made Plain.

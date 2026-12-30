@@ -4,7 +4,7 @@ import (
 	"math"
 	"time"
 
-	"fireplace/internal/usage"
+	"github.com/GregWilliamBryant/fireplace/internal/usage"
 )
 
 // Basis is what a prediction was made from.

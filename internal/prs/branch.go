@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"fireplace/internal/config"
+	"github.com/GregWilliamBryant/fireplace/internal/config"
 )
 
 var nowFunc = time.Now

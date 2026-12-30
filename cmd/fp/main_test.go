@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"fireplace/internal/communication"
+	"github.com/GregWilliamBryant/fireplace/internal/communication"
 )
 
 func TestModeFollowsHowItWasRun(t *testing.T) {
