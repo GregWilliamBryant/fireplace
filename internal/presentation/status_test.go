@@ -300,3 +300,27 @@ func TestPinnedDisplayLeavesATranscriptWhenTheLoopEnds(t *testing.T) {
 		t.Fatal("the display did not end with the loop")
 	}
 }
+
+func TestAnIterationLineNamesWhatAReviewWas(t *testing.T) {
+	line := func(r loop.Record) string { return iterationText(r) }
+	base := loop.Record{Iteration: 11, Outcome: loop.Progress, Summary: "branch is one unit"}
+	for name, c := range map[string]struct {
+		kind    loop.Kind
+		verdict loop.Verdict
+		outcome loop.Outcome
+		want    string
+	}{
+		"work":              {loop.KindWork, "", loop.Progress, "iteration 11 · progress · branch is one unit"},
+		"review ok":         {loop.KindReview, loop.VerdictOK, loop.Progress, "iteration 11 · review: ok · branch is one unit"},
+		"review incomplete": {loop.KindReview, loop.VerdictIncomplete, loop.Progress, "iteration 11 · review: incomplete · "},
+		"fix":               {loop.KindFix, "", loop.Progress, "iteration 11 · fix · "},
+		"rework done":       {loop.KindRework, "", loop.Complete, "iteration 11 · rework · "},
+		"a failed review":   {loop.KindReview, "", loop.Failed, "iteration 11 · review failed · "},
+	} {
+		r := base
+		r.Kind, r.Verdict, r.Outcome = c.kind, c.verdict, c.outcome
+		if got := line(r); !strings.HasPrefix(got, c.want) {
+			t.Errorf("%s: %q, want prefix %q", name, got, c.want)
+		}
+	}
+}

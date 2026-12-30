@@ -125,13 +125,16 @@ func taken(before, after Document) string {
 
 // attribute decides which task an iteration worked on, from spec.md as it stood
 // before and after and from the report, nil if there was no valid one. spec.md
-// has the last word; where the report differs, that is returned as well.
-func attribute(before, after Document, report *Report) (worked, disagreement string) {
+// has the last word; where the report differs, that is returned as well. A
+// report from a review, fix or rework says nothing about whether the spec is
+// complete, so only its task is compared.
+func attribute(before, after Document, report *Report, kind Kind) (worked, disagreement string) {
 	var differences []string
 	named := ""
 	if report != nil {
 		named = report.Task
 		switch complete := after.State == completeState; {
+		case kind != KindWork:
 		case report.Outcome == Complete && !complete:
 			differences = append(differences, "the report says complete but the spec is "+after.State)
 		case report.Outcome != Complete && complete:

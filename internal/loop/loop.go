@@ -212,7 +212,7 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 		state := after.State
 		record.State = state
 		if readErr == nil {
-			record.Worked, record.Disagreement = attribute(doc, after, report)
+			record.Worked, record.Disagreement = attribute(doc, after, report, kind)
 			record.Phase = phaseOf(doc, record.Worked)
 		}
 		if e.Branch != nil {
