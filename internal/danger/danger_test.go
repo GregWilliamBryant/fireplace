@@ -104,3 +104,26 @@ func TestConcurrentWritersKeepLinesIntact(t *testing.T) {
 		t.Errorf("%d entries, want 50", n)
 	}
 }
+
+func TestCheckedAppendsALinePerCall(t *testing.T) {
+	store := Store{Dir: t.TempDir()}
+	for range 2 {
+		if err := store.Checked(Check{Project: "p", Session: "s", Mode: "attended"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(store.Dir, "sessions", "s", "checks.jsonl")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(data), `"session":"s"`); n != 2 {
+		t.Errorf("%d checks: %s", n, data)
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("%v %v", info, err)
+	}
+	if _, err := os.Stat(filepath.Join(store.Dir, "index.jsonl")); err == nil {
+		t.Error("a check is not a danger")
+	}
+}

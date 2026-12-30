@@ -25,7 +25,7 @@ func TestDangerRecorderPlacesTheDenialInTheLoop(t *testing.T) {
 	if err := os.WriteFile(path, []byte("**State:** In Progress\n## Tasks\n- [P] T2 x\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := record(danger.Danger{Session: "s"}); err != nil {
+	if err := record.Record(danger.Danger{Session: "s"}); err != nil {
 		t.Fatal(err)
 	}
 	store, err := danger.Default()
@@ -36,7 +36,7 @@ func TestDangerRecorderPlacesTheDenialInTheLoop(t *testing.T) {
 	if err != nil || !strings.Contains(string(data), `"spec":"demo","iteration":3,"task":"T2"`) {
 		t.Errorf("%s %v", data, err)
 	}
-	if err := recordHooked(danger.Danger{Project: root, Session: "s", Mode: "unattended"}); err != nil {
+	if err := hooked.Record(danger.Danger{Project: root, Session: "s", Mode: "unattended"}); err != nil {
 		t.Fatal(err)
 	}
 	data, err = os.ReadFile(filepath.Join(store.Dir, "index.jsonl"))

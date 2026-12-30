@@ -46,12 +46,13 @@ var hookEvents = []string{"PreToolUse", "PreSkillShellCommand"}
 // Hook answers one call of either event, both of which take a reply in the
 // PreToolUse form. It only ever denies: saying nothing leaves
 // the call to Claude's own permissions. Every outcome is reported in the reply
-// rather than by exit status, which not every shell passes on. record, if set, is given the
-// call that is denied; its failing changes nothing but a message to the user.
-func Hook(in io.Reader, out io.Writer, record func(danger.Danger) error) error {
+// rather than by exit status, which not every shell passes on. record, if set, counts the
+// call and is given it if denied; its failing changes nothing but a message to the user.
+func Hook(in io.Reader, out io.Writer, record Recorder) error {
 	// A payload that cannot be read in full is judged, and refused, as it stands.
 	payload, _ := io.ReadAll(in)
 	d, h, r := judge(payload)
+	countHooked(record, h)
 	if d.Allow {
 		return nil
 	}
@@ -64,10 +65,27 @@ func Hook(in io.Reader, out io.Writer, record func(danger.Danger) error) error {
 	return json.NewEncoder(out).Encode(reply)
 }
 
+// countHooked counts a call the hook checks, leaving to the gate those it counts.
+func countHooked(record Recorder, h hookInput) {
+	governed := os.Getenv(governedEnv) != ""
+	if record == nil || governed && h.Event != "PreSkillShellCommand" {
+		return
+	}
+	// Nothing here may change the reply. A count that fails is dropped: an
+	// allowed call has no reply to report it in.
+	defer func() { _ = recover() }()
+	mode := "attended"
+	if governed {
+		mode = "unattended"
+	}
+	root, _ := projectRoot(h.Cwd)
+	_ = record.Checked(danger.Check{Project: root, Session: h.Session, Mode: mode})
+}
+
 // keepHooked records a call the hook denies. In an unattended session fp's gate
 // is asked about tool calls too and records them, so the hook records only what
 // the gate does not see or may not deny.
-func keepHooked(record func(danger.Danger) error, payload []byte, d policy.Decision, h hookInput, r policy.Request) (err error) {
+func keepHooked(record Recorder, payload []byte, d policy.Decision, h hookInput, r policy.Request) (err error) {
 	governed := os.Getenv(governedEnv) != ""
 	if record == nil || governed && h.Event != "PreSkillShellCommand" && d.Rule != policy.RuleHookUnchecked {
 		return nil
@@ -86,7 +104,7 @@ func keepHooked(record func(danger.Danger) error, payload []byte, d policy.Decis
 		input = string(payload)
 	}
 	root, _ := projectRoot(h.Cwd)
-	return record(danger.Danger{
+	return record.Record(danger.Danger{
 		Project: root, Session: h.Session, Mode: mode, Tool: h.ToolName,
 		Rule: d.Rule, Risk: d.Risk, Subject: r.Subject(), Input: input,
 		Message: d.Reason, Cwd: h.Cwd, Transcript: h.Transcript, CallID: h.ToolUseID,

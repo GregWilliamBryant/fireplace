@@ -159,7 +159,7 @@ func run(args []string) error {
 			return test(ctx, dir)
 		case "hook":
 			if len(rest) == 1 {
-				return claude.Hook(os.Stdin, os.Stdout, recordHooked)
+				return claude.Hook(os.Stdin, os.Stdout, hooked)
 			}
 		}
 	}
