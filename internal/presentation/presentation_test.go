@@ -120,10 +120,29 @@ func TestContextMeterShowsOccupancyAndCompaction(t *testing.T) {
 	s.emit(event.ContextUsed{Tokens: event.Tokens{Input: 400_000, CacheRead: 100_000}}, event.Completed{Window: 1_000_000, Cost: 0.1, Turns: 1})
 	s.emit(event.Compacted{Before: 500_000})
 	view := s.view()
-	for _, want := range []string{"■■■■■■■■□□□□□□□□", "50%", "500.0k/1.0M", "compacted", "$0.1000"} {
+	for _, want := range []string{"50%", "500.0k/1.0M", "hit 20%", "█", "░", "compacted", "$0.1000"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("want %q:\n%s", want, view)
 		}
+	}
+}
+
+func TestMeterWaitsForUsageAndShowsNoZeros(t *testing.T) {
+	s := newScene(false)
+	s.emit(event.StatusChanged{State: "requesting"})
+	if view := s.view(); !strings.Contains(view, "waiting for usage") || strings.Contains(view, "hit 0%") {
+		t.Fatalf("want waiting state:\n%s", view)
+	}
+}
+
+func TestMeterSeparatesCacheStatesByGlyph(t *testing.T) {
+	row := meterRow(activity.Session{Context: 100, Window: 200, Cache: activity.Cache{Read: 50, Write: 25, Uncached: 25}}, 120)
+	if !strings.Contains(row, "██") || !strings.Contains(row, "▒") || !strings.Contains(row, "░") || !strings.Contains(row, "hit 50%") {
+		t.Fatalf("want three glyphs:\n%s", row)
+	}
+	narrow := meterRow(activity.Session{Context: 100, Window: 200, Cache: activity.Cache{Read: 50, Write: 25, Uncached: 25}}, 30)
+	if strings.ContainsAny(narrow, "█▒░") || !strings.Contains(narrow, "50%") || !strings.Contains(narrow, "hit 50%") {
+		t.Fatalf("want text only when narrow:\n%s", narrow)
 	}
 }
 
@@ -131,7 +150,7 @@ func TestContextWindowUnknownShowsTokensOnly(t *testing.T) {
 	s := newScene(false)
 	s.emit(event.ContextUsed{Tokens: event.Tokens{Input: 21_000}})
 	view := s.view()
-	if !strings.Contains(view, "21.0k tokens") || strings.Contains(view, "■") {
+	if !strings.Contains(view, "21.0k tokens") || strings.Contains(view, "█") {
 		t.Fatalf("must not invent a window:\n%s", view)
 	}
 }
