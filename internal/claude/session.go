@@ -134,6 +134,11 @@ func (s *Session) pump(ctx context.Context, cmd *exec.Cmd, scanner *bufio.Scanne
 	for scanner.Scan() {
 		events := d.decode(scanner.Bytes())
 		if s.gate != nil {
+			for _, e := range events {
+				if started, ok := e.(event.SessionStarted); ok {
+					s.gate.session = started.ID
+				}
+			}
 			if reply, denied, ok := s.gate.answer(scanner.Bytes()); ok {
 				// A lost reply blocks the call, so a write error needs no handling.
 				if reply != nil {
@@ -142,6 +147,10 @@ func (s *Session) pump(ctx context.Context, cmd *exec.Cmd, scanner *bufio.Scanne
 				if denied != nil {
 					d.refused(denied.ID)
 					events = append(events, *denied)
+				}
+				if s.gate.warning != "" {
+					events = append(events, event.Warning{Message: s.gate.warning})
+					s.gate.warning = ""
 				}
 			}
 		}

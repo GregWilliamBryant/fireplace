@@ -19,6 +19,7 @@ import (
 
 	"fireplace/internal/communication"
 	"fireplace/internal/config"
+	"fireplace/internal/danger"
 	"fireplace/internal/policy"
 )
 
@@ -53,8 +54,9 @@ var carried = []string{"model", "effortLevel", "apiKeyHelper", "awsAuthRefresh",
 
 // StartGoverned starts an unattended session in which fp makes the final
 // decision on every tool call, confined to the repository at root. It refuses
-// to start rather than run with weaker control.
-func StartGoverned(ctx context.Context, cfg config.Config, appended, root string) (*Session, error) {
+// to start rather than run with weaker control. record, if set, is given every
+// call that is denied.
+func StartGoverned(ctx context.Context, cfg config.Config, appended, root string, record func(danger.Danger) error) (*Session, error) {
 	mode, err := permissionMode(cfg)
 	if err != nil {
 		return nil, err
@@ -89,7 +91,7 @@ func StartGoverned(ctx context.Context, cfg config.Config, appended, root string
 		"--setting-sources", "project",
 		"--settings", file,
 	)
-	g := &gate{engine: engine, log: policy.NewLog(policy.LogPath(root)), dir: root}
+	g := &gate{engine: engine, log: policy.NewLog(policy.LogPath(root)), dir: root, root: root, danger: record}
 	s, err := start(ctx, cfg.Path, root, args, g)
 	if err != nil {
 		_ = os.Remove(file)

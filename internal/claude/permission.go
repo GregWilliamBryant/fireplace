@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"fireplace/internal/danger"
 	"fireplace/internal/event"
 	"fireplace/internal/policy"
 )
@@ -32,6 +33,9 @@ type hookInput struct {
 	ToolUseID string          `json:"tool_use_id"`
 	AgentID   string          `json:"agent_id"`
 	Cwd       string          `json:"cwd"`
+	Session   string          `json:"session_id"`
+	// Transcript is the file Claude is writing the session to.
+	Transcript string `json:"transcript_path"`
 }
 
 type controlResponse struct {
@@ -52,6 +56,36 @@ type gate struct {
 	// logged is the last decision recorded for each call, so that a call asked
 	// about twice (hook, then permission request) is recorded once.
 	logged map[string]string
+
+	// danger, if set, records each denied call.
+	danger              func(danger.Danger) error
+	root                string
+	session, transcript string
+	recorded            map[string]bool
+	warning             string // why a danger was not recorded, until reported
+	warned              bool
+}
+
+// keep records a denial, once for a call asked about twice. A failure changes
+// nothing about the decision.
+func (g *gate) keep(id string, r policy.Request, input json.RawMessage, d policy.Decision) {
+	key := id + " " + r.Subject()
+	if g.danger == nil || id != "" && g.recorded[key] {
+		return
+	}
+	if g.recorded == nil {
+		g.recorded = map[string]bool{}
+	}
+	g.recorded[key] = true
+	err := g.danger(danger.Danger{
+		Project: g.root, Session: g.session, Mode: "unattended", Tool: r.Tool,
+		Rule: d.Rule, Risk: d.Risk, Subject: r.Subject(), Input: string(input),
+		Message: d.Reason, Cwd: g.dir, Transcript: g.transcript, CallID: id,
+	})
+	if err != nil && !g.warned {
+		g.warned = true
+		g.warning = "a denied call was not added to the danger log: " + err.Error()
+	}
 }
 
 func (g *gate) record(id string, r policy.Request, d policy.Decision) error {
@@ -101,6 +135,12 @@ func (g *gate) answer(line []byte) (reply []byte, denied *event.Denied, ok bool)
 		if err == nil {
 			err = json.Unmarshal(envelope.Input, &h)
 		}
+		if h.Session != "" {
+			g.session = h.Session
+		}
+		if h.Transcript != "" {
+			g.transcript = h.Transcript
+		}
 		if h.Cwd != "" {
 			g.dir = h.Cwd
 		}
@@ -139,6 +179,7 @@ func (g *gate) decide(tool string, input json.RawMessage, id, agent string, pars
 			d = policy.Refuse(policy.RuleRecordFailed, "the decision cannot be logged: "+logErr.Error())
 		}
 		if !d.Allow {
+			g.keep(id, r, input, d)
 			denied = &event.Denied{ID: id, Tool: tool, Target: policy.Summary(r.Subject()), Reason: d.Reason}
 		}
 	}()

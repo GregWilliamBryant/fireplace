@@ -84,6 +84,9 @@ type RateLimit struct {
 
 type Failed struct{ Err error }
 
+// Warning reports something that went wrong without ending the session.
+type Warning struct{ Message string }
+
 // Denied reports that fp refused a tool call.
 type Denied struct {
 	ID     string
@@ -105,3 +108,4 @@ func (Completed) event()      {}
 func (RateLimit) event()      {}
 func (Failed) event()         {}
 func (Denied) event()         {}
+func (Warning) event()        {}

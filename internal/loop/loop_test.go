@@ -197,7 +197,7 @@ func prepare(t *testing.T, script string, limit int) *run {
 				if r.observe != nil {
 					r.observe(e)
 				}
-			})
+			}, nil)
 		}),
 		Ended: func(record loop.Record, _ loop.Status) { r.ended = append(r.ended, record) },
 	}
@@ -396,7 +396,7 @@ func TestIterateRefusesArgumentsThatBreakTheLoop(t *testing.T) {
 	for _, arg := range []string{"--continue", "--resume=abc", "--json-schema"} {
 		cfg := config.Default(os.Args[0])
 		cfg.Args = []string{arg}
-		_, err := claude.Iterate(context.Background(), cfg, "", t.TempDir(), "{}", func(event.Event) {})
+		_, err := claude.Iterate(context.Background(), cfg, "", t.TempDir(), "{}", func(event.Event) {}, nil)
 		if err == nil || !strings.Contains(err.Error(), "refusing to start") {
 			t.Errorf("%s: %v", arg, err)
 		}

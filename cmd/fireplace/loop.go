@@ -124,11 +124,19 @@ func deliverer(out io.Writer, dir, flag string, limit int) (func(context.Context
 	}, time.Now)
 	meter := claude.NewMeter(reader.Read, time.Now)
 
+	var warned bool // a danger log that fails is reported once
 	return func(ctx context.Context, spec loop.Spec) (loop.Result, error) {
 		appended := communication.Protocol(communication.Unattended, true) + "\n\n" + communication.Loop(spec.Path())
 		var display presentation.LoopDisplay
 		observe := func(e event.Event) {
 			meter.Observe(e)
+			if w, ok := e.(event.Warning); ok {
+				if !warned {
+					display.Warned(w.Message)
+				}
+				warned = true
+				return
+			}
 			display.Observe(e)
 		}
 		var result loop.Result
@@ -139,7 +147,7 @@ func deliverer(out io.Writer, dir, flag string, limit int) (func(context.Context
 				Spec:  spec,
 				Limit: limit,
 				Agent: loop.AgentFunc(func(ctx context.Context, turn string) (json.RawMessage, error) {
-					return claude.Iterate(ctx, cfg, appended, dir, turn, observe)
+					return claude.Iterate(ctx, cfg, appended, dir, turn, observe, dangerRecorder(spec, turn))
 				}),
 				Started: display.Running,
 				Ended:   display.Ended,

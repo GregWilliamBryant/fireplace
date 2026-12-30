@@ -105,7 +105,7 @@ func governed(t *testing.T, behaviour string, cfg config.Config) (*Session, stri
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	root := t.TempDir()
 	cfg.Path = os.Args[0]
-	s, err := StartGoverned(context.Background(), cfg, "BASE", root)
+	s, err := StartGoverned(context.Background(), cfg, "BASE", root, nil)
 	return s, root, err
 }
 
@@ -197,7 +197,7 @@ func TestIterateReportsTheLimitThatRefusedIt(t *testing.T) {
 		t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 		cfg := config.Default("")
 		cfg.Path = os.Args[0]
-		_, err = Iterate(context.Background(), cfg, "", t.TempDir(), "go", func(event.Event) {})
+		_, err = Iterate(context.Background(), cfg, "", t.TempDir(), "go", func(event.Event) {}, nil)
 		var got *usage.LimitError
 		if !errors.As(err, &got) || got.Limit != want.Limit || !got.ResetsAt.Equal(want.ResetsAt) || got.Message == "" {
 			t.Errorf("%s: %#v", fixture, err)
@@ -229,7 +229,7 @@ func TestIterateEndsASessionOnPaidExtraUsage(t *testing.T) {
 			t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 			cfg := config.Default("")
 			cfg.Path = os.Args[0]
-			out, err := Iterate(context.Background(), cfg, "", t.TempDir(), "go", func(event.Event) {})
+			out, err := Iterate(context.Background(), cfg, "", t.TempDir(), "go", func(event.Event) {}, nil)
 			if c.limit == "" {
 				if err != nil || string(out) != `"finished"` {
 					t.Fatalf("got %s, %v", out, err)
@@ -249,7 +249,7 @@ func TestIterateReportsPaidExtraUsageLearnedAfterTheResult(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	cfg := config.Default("")
 	cfg.Path = os.Args[0]
-	out, err := Iterate(context.Background(), cfg, "", t.TempDir(), "go", func(event.Event) {})
+	out, err := Iterate(context.Background(), cfg, "", t.TempDir(), "go", func(event.Event) {}, nil)
 	var got *usage.LimitError
 	if out != nil || !errors.As(err, &got) || got.Limit != usage.FiveHour {
 		t.Fatalf("got %s, %#v", out, err)
