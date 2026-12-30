@@ -14,6 +14,7 @@ func TestDangerRecorderPlacesTheDenialInTheLoop(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("HOME", root)
 	t.Setenv("XDG_CONFIG_HOME", root)
+	t.Setenv(loopEnv, "") // restored after dangerRecorder sets it
 	spec := loop.Spec{Root: root, Name: "demo"}
 	path := filepath.Join(root, filepath.FromSlash(spec.Path()))
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -24,7 +25,7 @@ func TestDangerRecorderPlacesTheDenialInTheLoop(t *testing.T) {
 	if err := os.WriteFile(path, []byte("**State:** In Progress\n## Tasks\n- [P] T2 x\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := record(danger.Danger{Session: "s"}); err != nil {
+	if err := record.Record(danger.Danger{Session: "s"}); err != nil {
 		t.Fatal(err)
 	}
 	store, err := danger.Default()
@@ -33,6 +34,13 @@ func TestDangerRecorderPlacesTheDenialInTheLoop(t *testing.T) {
 	}
 	data, err := os.ReadFile(filepath.Join(store.Dir, "index.jsonl"))
 	if err != nil || !strings.Contains(string(data), `"spec":"demo","iteration":3,"task":"T2"`) {
+		t.Errorf("%s %v", data, err)
+	}
+	if err := hooked.Record(danger.Danger{Project: root, Session: "s", Mode: "unattended"}); err != nil {
+		t.Fatal(err)
+	}
+	data, err = os.ReadFile(filepath.Join(store.Dir, "index.jsonl"))
+	if err != nil || strings.Count(string(data), `"spec":"demo","iteration":3,"task":"T2"`) != 2 {
 		t.Errorf("%s %v", data, err)
 	}
 }

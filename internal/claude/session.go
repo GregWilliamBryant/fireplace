@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -42,6 +43,9 @@ func start(ctx context.Context, path, dir string, args []string, g *gate) (*Sess
 	ctx, cancel := context.WithCancel(ctx)
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Dir = dir
+	if g != nil {
+		cmd.Env = append(os.Environ(), governedEnv+"=1")
+	}
 	// Ask first, so that claude can stop the commands it is running; WaitDelay
 	// then kills it if it has not exited. Windows cannot ask, so kills at once.
 	cmd.Cancel = func() error {

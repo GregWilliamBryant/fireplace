@@ -65,6 +65,12 @@ The hook deliberately does not set `"onFailure": "block"` (Claude Code 2.1.295).
 tool call blocked. A project that wants to fail closed can add it to the entries;
 `fp init` leaves it in place.
 
+The hook adds each refusal to the danger log in `~/.config/tools/fireplace/dangers/`.
+If that fails, the call is still denied and the reply carries a `systemMessage`
+saying so. In an unattended session, marked by `FIREPLACE_GOVERNED`, `fp`'s gate
+records tool calls, so the hook records only skill commands and calls it could
+not check.
+
 `fp` shows a hook refusal as danger. It recognises the `fp baseline:` marker on
 the first line of a failed tool result. How Claude words that result, and whether
 the hook behaves as described in a live session, have not yet been verified
