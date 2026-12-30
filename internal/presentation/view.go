@@ -15,6 +15,10 @@ type span struct{ start, end int }
 
 func (m model) View() string {
 	width := max(m.width, minWidth)
+	if m.over != nil {
+		header := m.header(width)
+		return strings.Join(append(header, m.over.view(width, max(m.height-len(header), 2))...), "\n")
+	}
 	rows := append(m.header(width), m.view("↑ select · ctrl+c quit")...)
 	return strings.Join(append(rows, m.footer(width)...), "\n")
 }
