@@ -38,7 +38,7 @@ func TestEveryOutputTypeGetsItsOwnBox(t *testing.T) {
 	s.emit(event.Completed{Cost: 0.1, Turns: 1, Structured: []byte(`{"summary":"fine"}`)})
 	view := s.view()
 
-	for name, sk := range map[string]skin{"prompt": caramel, "thinking": sand, "message": espresso, "tool": plum, "notice": honey, "summary": stone} {
+	for name, sk := range map[string]skin{"prompt": caramel, "thinking": sand, "message": espresso, "tool": sky, "notice": honey, "summary": stone} {
 		if !strings.Contains(view, background(sk.bg)) {
 			t.Errorf("%s box (%s) missing from view", name, sk.bg)
 		}
@@ -50,7 +50,7 @@ func TestFailedToolsTurnTheirBoxRose(t *testing.T) {
 	s := newScene(false)
 	s.call("r", "Read", "file_path", "missing.go")
 	s.returns("r", "no such file", true)
-	if view := s.view(); !strings.Contains(view, background(brick.bg)) || strings.Contains(view, background(plum.bg)) {
+	if view := s.view(); !strings.Contains(view, background(brick.bg)) || strings.Contains(view, background(sky.bg)) {
 		t.Fatalf("failed tool should use the brick box:\n%s", view)
 	}
 }

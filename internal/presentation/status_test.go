@@ -23,12 +23,12 @@ var sample = loop.Status{
 }
 
 func TestHeader(t *testing.T) {
-	want := "◆ demo · T2 · iteration 3/50 · attempt 2 · task 4m10s · spec 1h02m"
+	want := "◆ demo │ T2 · iteration 3/50 · attempt 2 │ task 4m10s · spec 1h02m"
 	if got := Header(sample, 0); got != want {
 		t.Errorf("%q", got)
 	}
 	idle := loop.Status{Spec: "demo", Iteration: 1, Limit: 50}
-	if got := Header(idle, 0); got != "◆ demo · no task · iteration 1/50 · spec 0.0s" {
+	if got := Header(idle, 0); got != "◆ demo │ no task · iteration 1/50 │ spec 0.0s" {
 		t.Errorf("%q", got)
 	}
 }
@@ -44,7 +44,7 @@ func TestHeaderTruncatesToOneLine(t *testing.T) {
 			}
 		}
 	}
-	if got := Header(sample, 12); got != "◆ demo · T2…" {
+	if got := Header(sample, 12); got != "◆ demo │ T2…" {
 		t.Errorf("%q", got)
 	}
 }
@@ -122,7 +122,7 @@ func TestPinnedHeaderStaysAboveTheActivity(t *testing.T) {
 		s.events(event.Denied{Tool: "Bash", Target: strings.Repeat("long ", 40), Reason: "no"})
 	}
 	rows := s.step(tickMsg{})
-	if len(rows) != 6 || !strings.HasPrefix(rows[0], "◆ demo · T1") || !strings.Contains(rows[5], "earlier") {
+	if len(rows) != 6 || !strings.HasPrefix(rows[0], "fireplace") || !strings.HasPrefix(rows[1], "◆ demo │ T1") || !strings.Contains(rows[5], "earlier") {
 		t.Errorf("%q", rows)
 	}
 }
@@ -298,5 +298,29 @@ func TestPinnedDisplayLeavesATranscriptWhenTheLoopEnds(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("the display did not end with the loop")
+	}
+}
+
+func TestAnIterationLineNamesWhatAReviewWas(t *testing.T) {
+	line := func(r loop.Record) string { return iterationText(r) }
+	base := loop.Record{Iteration: 11, Outcome: loop.Progress, Summary: "branch is one unit"}
+	for name, c := range map[string]struct {
+		kind    loop.Kind
+		verdict loop.Verdict
+		outcome loop.Outcome
+		want    string
+	}{
+		"work":              {loop.KindWork, "", loop.Progress, "iteration 11 · progress · branch is one unit"},
+		"review ok":         {loop.KindReview, loop.VerdictOK, loop.Progress, "iteration 11 · review: ok · branch is one unit"},
+		"review incomplete": {loop.KindReview, loop.VerdictIncomplete, loop.Progress, "iteration 11 · review: incomplete · "},
+		"fix":               {loop.KindFix, "", loop.Progress, "iteration 11 · fix · "},
+		"rework done":       {loop.KindRework, "", loop.Complete, "iteration 11 · rework · "},
+		"a failed review":   {loop.KindReview, "", loop.Failed, "iteration 11 · review failed · "},
+	} {
+		r := base
+		r.Kind, r.Verdict, r.Outcome = c.kind, c.verdict, c.outcome
+		if got := line(r); !strings.HasPrefix(got, c.want) {
+			t.Errorf("%s: %q, want prefix %q", name, got, c.want)
+		}
 	}
 }

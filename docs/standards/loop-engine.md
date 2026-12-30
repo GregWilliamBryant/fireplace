@@ -69,7 +69,10 @@ milestone.
 An iteration is ordinary work unless `fp` makes it a `fix`, `review` or
 `rework` (the request's `kind`, with a `detail`), as described in
 [pull-requests.md](pull-requests.md). `fp` chooses the kind; reports cannot. A
-review's report adds `verdict`, `title`, `parts` and `missing`. A run can also
+review's report adds `verdict`, `title`, `parts` and `missing`. A report from
+a review, fix or rework is not compared with the spec's state (it says nothing
+about whether the spec is done), and the iteration line shows the kind and the
+verdict, such as `review: ok`, where a work iteration shows its outcome. A run can also
 end as Needs direction because `fp` stopped it: checks that keep failing, a branch
 that stays incomplete, a refused split, a review that changed something, or
 iterations that change nothing.

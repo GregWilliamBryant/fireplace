@@ -166,7 +166,7 @@ func TestInstallRefusesWhatItCannotMerge(t *testing.T) {
 func hookReply(t *testing.T, input string) (decision, reason string) {
 	t.Helper()
 	var out bytes.Buffer
-	if err := Hook(strings.NewReader(input), &out); err != nil {
+	if err := Hook(strings.NewReader(input), &out, nil); err != nil {
 		t.Fatal(err)
 	}
 	if out.Len() == 0 {

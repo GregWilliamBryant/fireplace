@@ -16,6 +16,13 @@ type PRs struct {
 	MaxOpen *int   `json:"maxOpen"`
 	Size    Size   `json:"size"`
 	Review  Review `json:"review"`
+	// MaxResolve is the agent attempts a reflow conflict gets before it waits
+	// for an engineer.
+	MaxResolve int `json:"maxResolve"`
+	// Rework is the changed lines in one change to a pull request above which
+	// reflowing it through the stack waits for an engineer, unless a comment
+	// supports the change.
+	Rework int `json:"rework"`
 }
 
 // Review is how fp delivers a full branch: it runs the checks, has a model
@@ -54,10 +61,12 @@ type Size struct {
 func DefaultPRs() PRs {
 	open := 3
 	return PRs{
-		Hold:    &Hold{Start: "09:00", End: "17:30", Days: []string{}},
-		MaxOpen: &open,
-		Size:    Size{Max: 200, Tolerance: 10, Target: 100, Exclude: []string{}},
-		Review:  Review{Enabled: true, MaxParts: 3, MaxFix: 2, MaxRework: 2, Stall: 3},
+		Hold:       &Hold{Start: "09:00", End: "17:30", Days: []string{}},
+		MaxOpen:    &open,
+		Size:       Size{Max: 200, Tolerance: 10, Target: 100, Exclude: []string{}},
+		MaxResolve: 2,
+		Rework:     500,
+		Review:     Review{Enabled: true, MaxParts: 3, MaxFix: 2, MaxRework: 2, Stall: 3},
 	}
 }
 
@@ -154,6 +163,12 @@ func (p PRs) Validate() error {
 	}
 	if p.Size.Target > p.Size.Max {
 		return fmt.Errorf("prs.size.target: %d is above prs.size.max %d", p.Size.Target, p.Size.Max)
+	}
+	if p.MaxResolve < 1 {
+		return fmt.Errorf("prs.maxResolve: %d is below 1", p.MaxResolve)
+	}
+	if p.Rework < 1 {
+		return fmt.Errorf("prs.rework: %d is below 1", p.Rework)
 	}
 	r := p.Review
 	switch {

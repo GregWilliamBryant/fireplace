@@ -178,3 +178,50 @@ func (g Git) Push(ctx context.Context, branch string) error {
 	_, err := g.run(ctx, "push", "origin", branch)
 	return err
 }
+
+// Base says where a base branch stands on origin.
+type Base int
+
+const (
+	// BaseExists means origin still has the branch.
+	BaseExists Base = iota
+	// BaseMerged means origin no longer has the branch and the default branch
+	// contains it.
+	BaseMerged
+	// BaseLost means origin no longer has the branch and it is not known to be
+	// merged into the default branch.
+	BaseLost
+)
+
+// Base reports where branch stands on origin. A branch that is gone is merged
+// only if a local copy of it is contained in the default branch as origin has it.
+// It returns the default branch's name as well.
+func (g Git) Base(ctx context.Context, branch string) (Base, string, error) {
+	def, err := g.defaultBranch(ctx)
+	if err != nil {
+		return BaseExists, "", err
+	}
+	def = strings.TrimPrefix(def, "origin/")
+	if branch == def {
+		return BaseExists, def, nil
+	}
+	out, err := g.run(ctx, "ls-remote", "--heads", "origin", branch)
+	if err != nil {
+		return BaseExists, def, err
+	}
+	if strings.TrimSpace(string(out)) != "" {
+		return BaseExists, def, nil
+	}
+	if _, err := g.run(ctx, "fetch", "origin", def); err != nil {
+		return BaseExists, def, err
+	}
+	for _, ref := range []string{branch, "origin/" + branch} {
+		if _, err := g.run(ctx, "rev-parse", "--verify", "--quiet", ref); err != nil {
+			continue
+		}
+		if _, err := g.run(ctx, "merge-base", "--is-ancestor", ref, "origin/"+def); err == nil {
+			return BaseMerged, def, nil
+		}
+	}
+	return BaseLost, def, nil
+}

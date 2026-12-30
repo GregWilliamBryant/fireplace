@@ -18,8 +18,12 @@ type Conversation interface {
 type Options struct {
 	Prompt      string
 	Interactive bool
-	Mode        string
-	Pacing      Pacing
+	// Terminal is whether output is a terminal. Slash commands need one.
+	Terminal bool
+	// Specs is what /specs lists and starts.
+	Specs  SpecSource
+	Mode   string
+	Pacing Pacing
 	// Usage, if set, is where the plan's usage is read from to be shown, with
 	// Context.
 	Usage   UsageSource

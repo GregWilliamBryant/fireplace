@@ -71,6 +71,43 @@ func Default() (Store, error) {
 	return Store{Dir: filepath.Join(base, "tools", "fireplace", "dangers")}, nil
 }
 
+// Check is one line of a session's checks.jsonl: a tool call fp checked,
+// whatever it decided. The lines of a session are what its dangers are a rate of.
+type Check struct {
+	Time    time.Time `json:"time"`
+	Project string    `json:"project"`
+	Session string    `json:"session"`
+	Mode    string    `json:"mode"`
+}
+
+// Checked counts one call. Like Record it is safe for concurrent processes.
+func (s Store) Checked(c Check) error {
+	c.Time = time.Now().UTC()
+	line, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	dir, err := s.sessionDir(c.Session)
+	if err != nil {
+		return err
+	}
+	return write(filepath.Join(s.Dir, dir, "checks.jsonl"), os.O_APPEND, append(line, '\n'))
+}
+
+// sessionDir makes the session's directory and returns it, relative to the store.
+func (s Store) sessionDir(session string) (string, error) {
+	rel := filepath.Join("sessions", fileName(session))
+	for _, dir := range []string{s.Dir, filepath.Join(s.Dir, "sessions"), filepath.Join(s.Dir, rel)} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return "", err
+		}
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return "", err
+		}
+	}
+	return rel, nil
+}
+
 // Record writes the detail and then the index line, so that a line never points
 // at a detail that was not written. It is safe for concurrent processes: each
 // line is appended with a single write.
@@ -81,8 +118,11 @@ func (s Store) Record(d Danger) error {
 		return err
 	}
 	id := fmt.Sprintf("%s-%x", now.Format("20060102T150405Z"), random)
-	session := fileName(d.Session)
-	rel := filepath.Join("sessions", session, id+".json")
+	dir, err := s.sessionDir(d.Session)
+	if err != nil {
+		return err
+	}
+	rel := filepath.Join(dir, id+".json")
 
 	detail, err := encode(Detail{
 		ID: id, Input: d.Input, Message: d.Message, Cwd: d.Cwd,
@@ -98,14 +138,6 @@ func (s Store) Record(d Danger) error {
 	})
 	if err != nil {
 		return err
-	}
-	for _, dir := range []string{s.Dir, filepath.Join(s.Dir, "sessions"), filepath.Join(s.Dir, "sessions", session)} {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return err
-		}
-		if err := os.Chmod(dir, 0o700); err != nil {
-			return err
-		}
 	}
 	if err := write(filepath.Join(s.Dir, rel), os.O_EXCL, detail); err != nil {
 		return err

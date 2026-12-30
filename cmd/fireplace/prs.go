@@ -21,13 +21,17 @@ import (
 func newRaiser(dir string, cfg config.Config) *prs.Raiser {
 	gh := prs.GH{}
 	return &prs.Raiser{
-		Store:  prs.NewStore(dir),
-		Host:   gh,
-		Repo:   prs.Git{Dir: dir},
-		Size:   cfg.PRs.Size,
-		Verify: prs.MakeVerifier(dir),
-		Now:    time.Now,
-		Eval:   &prs.Evaluator{Config: cfg.PRs, Now: time.Now, Open: gh},
+		Store:      prs.NewStore(dir),
+		Host:       gh,
+		Repo:       prs.Git{Dir: dir},
+		Size:       cfg.PRs.Size,
+		Verify:     prs.MakeVerifier(dir),
+		Merge:      prs.Git{Dir: dir},
+		Resolve:    &agentResolver{dir: dir, cfg: cfg, git: prs.Git{Dir: dir}, verify: prs.MakeVerifier(dir)},
+		MaxResolve: cfg.PRs.MaxResolve,
+		Rework:     cfg.PRs.Rework,
+		Now:        time.Now,
+		Eval:       &prs.Evaluator{Config: cfg.PRs, Now: time.Now, Open: gh},
 	}
 }
 
@@ -40,17 +44,19 @@ func raiseNow(ctx context.Context, out io.Writer, dir string) error {
 	if err := cfg.PRs.Validate(); err != nil {
 		return err
 	}
-	res, err := newRaiser(dir, cfg).Run(ctx)
+	r := newRaiser(dir, cfg)
+	r.Retry = true // an explicit request tries entries that gave up again
+	res, err := r.Run(ctx)
 	showPRs(out, res)
 	return err
 }
 
-// raiser returns the loop's hook: it evaluates the queue after each iteration
-// and reports, never failing the loop.
+// raiser returns the loop's hook: it evaluates the queue before work is taken
+// on, as the open limit allows, and reports, never failing the loop.
 func raiser(out io.Writer, dir string, cfg config.Config) func(context.Context) {
 	r := newRaiser(dir, cfg)
 	return func(ctx context.Context) {
-		res, err := r.Run(ctx)
+		res, err := r.Take(ctx)
 		showPRs(out, res)
 		if err != nil {
 			_, _ = fmt.Fprintln(out, "prs: "+err.Error())
@@ -146,6 +152,7 @@ func wrapper(out io.Writer, dir string, cfg config.Config, spec loop.Spec) *loop
 	g := prs.Git{Dir: dir}
 	store := prs.NewStore(dir)
 	verify := prs.MakeVerifier(dir)
+	raise := raiser(out, dir, cfg)
 	return &loop.Wrap{
 		Verify: func(ctx context.Context) error { return verify(ctx, "HEAD") },
 		Deliver: func(ctx context.Context, h loop.Handoff) error {
@@ -157,7 +164,11 @@ func wrapper(out io.Writer, dir string, cfg config.Config, spec loop.Spec) *loop
 			for _, p := range h.Parts {
 				s.Parts = append(s.Parts, prs.Cut{Title: h.Spec + ": " + p.Title, Through: p.Through})
 			}
-			return g.Submit(ctx, store, cfg.PRs.Size, verify, r.MaxParts, policy.ProtectedBranches, s)
+			if err := g.Submit(ctx, store, cfg.PRs.Size, verify, r.MaxParts, policy.ProtectedBranches, s); err != nil {
+				return err
+			}
+			raise(ctx) // a queued branch may fill a free slot at once
+			return nil
 		},
 		Advance: func(ctx context.Context) (string, error) {
 			return g.Advance(ctx, store, cfg.PRs.Size, spec.Name)

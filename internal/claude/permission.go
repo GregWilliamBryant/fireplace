@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"fireplace/internal/danger"
 	"fireplace/internal/event"
 	"fireplace/internal/policy"
 )
@@ -32,6 +33,10 @@ type hookInput struct {
 	ToolUseID string          `json:"tool_use_id"`
 	AgentID   string          `json:"agent_id"`
 	Cwd       string          `json:"cwd"`
+	Event     string          `json:"hook_event_name"`
+	Session   string          `json:"session_id"`
+	// Transcript is the file Claude is writing the session to.
+	Transcript string `json:"transcript_path"`
 }
 
 type controlResponse struct {
@@ -44,6 +49,12 @@ type controlResponse struct {
 	} `json:"response"`
 }
 
+// Recorder keeps the danger log: the calls denied, and the count of those checked.
+type Recorder interface {
+	Record(danger.Danger) error
+	Checked(danger.Check) error
+}
+
 // gate answers Claude's requests to use tools. It is used from one goroutine.
 type gate struct {
 	engine policy.Engine
@@ -52,6 +63,69 @@ type gate struct {
 	// logged is the last decision recorded for each call, so that a call asked
 	// about twice (hook, then permission request) is recorded once.
 	logged map[string]string
+
+	// danger, if set, records each denied call and counts every call.
+	danger              Recorder
+	counted             map[string]bool
+	root                string
+	session, transcript string
+	recorded            map[string]bool
+	warning             string // why a danger was not recorded, until reported
+	warned              bool
+}
+
+// keep records a denial, once for a call asked about twice. A failure changes
+// nothing about the decision.
+func (g *gate) keep(id string, r policy.Request, input json.RawMessage, d policy.Decision) {
+	key := id + " " + r.Subject()
+	if g.danger == nil || id != "" && g.recorded[key] {
+		return
+	}
+	if g.recorded == nil {
+		g.recorded = map[string]bool{}
+	}
+	g.recorded[key] = true
+	g.attempt("a denied call was not added to the danger log", func() error {
+		return g.danger.Record(danger.Danger{
+			Project: g.root, Session: g.session, Mode: "unattended", Tool: r.Tool,
+			Rule: d.Rule, Risk: d.Risk, Subject: r.Subject(), Input: string(input),
+			Message: d.Reason, Cwd: g.dir, Transcript: g.transcript, CallID: id,
+		})
+	})
+}
+
+// count counts a call, once for one asked about twice.
+func (g *gate) count(id string) {
+	if g.danger == nil || g.counted[id] {
+		return
+	}
+	if id != "" {
+		if g.counted == nil {
+			g.counted = map[string]bool{}
+		}
+		g.counted[id] = true
+	}
+	g.attempt("a call was not counted in the danger log", func() error {
+		return g.danger.Checked(danger.Check{Project: g.root, Session: g.session, Mode: "unattended"})
+	})
+}
+
+// attempt writes to the danger log, keeping its first failure to be reported
+// once. A crash is a failure too: here it would lose the reply.
+func (g *gate) attempt(what string, write func() error) {
+	var err error
+	func() {
+		defer func() {
+			if failure := recover(); failure != nil {
+				err = fmt.Errorf("%v", failure)
+			}
+		}()
+		err = write()
+	}()
+	if err != nil && !g.warned {
+		g.warned = true
+		g.warning = what + ": " + err.Error()
+	}
 }
 
 func (g *gate) record(id string, r policy.Request, d policy.Decision) error {
@@ -101,6 +175,12 @@ func (g *gate) answer(line []byte) (reply []byte, denied *event.Denied, ok bool)
 		if err == nil {
 			err = json.Unmarshal(envelope.Input, &h)
 		}
+		if h.Session != "" {
+			g.session = h.Session
+		}
+		if h.Transcript != "" {
+			g.transcript = h.Transcript
+		}
 		if h.Cwd != "" {
 			g.dir = h.Cwd
 		}
@@ -138,7 +218,9 @@ func (g *gate) decide(tool string, input json.RawMessage, id, agent string, pars
 		if logErr := g.record(id, r, d); logErr != nil && d.Allow {
 			d = policy.Refuse(policy.RuleRecordFailed, "the decision cannot be logged: "+logErr.Error())
 		}
+		g.count(id)
 		if !d.Allow {
+			g.keep(id, r, input, d)
 			denied = &event.Denied{ID: id, Tool: tool, Target: policy.Summary(r.Subject()), Reason: d.Reason}
 		}
 	}()

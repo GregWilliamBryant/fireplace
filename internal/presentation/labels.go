@@ -31,6 +31,12 @@ var kindVerbs = map[activity.Kind]verbs{
 }
 
 func titleOf(a activity.Activity, active bool) string {
+	switch a.Kind {
+	case activity.Investigate, activity.Implement, activity.Execute, activity.Delegate:
+		if t, ok := classTitle(a, active); ok {
+			return t
+		}
+	}
 	v := verbsOf(a)
 	if active {
 		return v.active

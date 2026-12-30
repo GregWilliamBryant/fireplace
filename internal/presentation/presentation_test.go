@@ -45,13 +45,13 @@ func TestLongRunningCommandStaysActive(t *testing.T) {
 	s.call("b", "Bash", "command", "go test ./...")
 	s.wait(5 * time.Minute)
 	view := s.view()
-	for _, want := range []string{"Running command", "5m00s", "go test ./..."} {
+	for _, want := range []string{"Running `go test ./...`", "5m00s", "go test ./..."} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("want %q:\n%s", want, view)
 		}
 	}
 	s.returns("b", "ok  pkg\nok  other\nPASS", false)
-	if view := s.view(); !strings.Contains(view, "PASS") || !strings.Contains(view, "Ran command") {
+	if view := s.view(); !strings.Contains(view, "PASS") || !strings.Contains(view, "Ran `go test ./...`") {
 		t.Fatalf("want outcome after return:\n%s", view)
 	}
 }
@@ -63,20 +63,20 @@ func TestPreviousActivityRollsUpOnTransitionAfterMinimumVisibility(t *testing.T)
 	s.wait(200 * time.Millisecond)
 	s.call("e", "Edit", "file_path", "implemented.go")
 
-	if view := s.view(); !strings.Contains(view, "investigated.go") {
+	if view := s.view(); strings.Count(view, "investigated.go") < 2 {
 		t.Fatalf("finished box must stay visible for the minimum duration:\n%s", view)
 	}
 	s.wait(2 * time.Second)
 	view := s.view()
-	if strings.Contains(view, "investigated.go") || !strings.Contains(view, "implemented.go") {
+	if strings.Count(view, "investigated.go") != 1 || !strings.Contains(view, "implemented.go") {
 		t.Fatalf("read should have rolled up, edit should be active:\n%s", view)
 	}
-	if !strings.Contains(view, "✓ Read") || !strings.Contains(view, "1 file") {
+	if !strings.Contains(view, "✓ Read investigated.go") || !strings.Contains(view, "1 file") {
 		t.Fatalf("rolled summary missing:\n%s", view)
 	}
 }
 
-func TestFinishedActivityRollsUpByTimeWithoutSuccessor(t *testing.T) {
+func TestLatestActivityStaysOpenWithoutSuccessor(t *testing.T) {
 	s := newScene(false)
 	s.call("b", "Bash", "command", "make build")
 	s.returns("b", "built", false)
@@ -84,9 +84,14 @@ func TestFinishedActivityRollsUpByTimeWithoutSuccessor(t *testing.T) {
 	if !strings.Contains(s.view(), "built") {
 		t.Fatalf("outcome should still be visible:\n%s", s.view())
 	}
-	s.wait(10 * time.Second)
+	s.wait(time.Hour)
+	if !strings.Contains(s.view(), "built") {
+		t.Fatalf("latest outcome should stay open until the next action:\n%s", s.view())
+	}
+	s.call("r", "Read", "file_path", "a.go")
+	s.wait(2 * time.Second)
 	if strings.Contains(s.view(), "built") {
-		t.Fatalf("outcome should have rolled up:\n%s", s.view())
+		t.Fatalf("outcome should roll up once the next action appears:\n%s", s.view())
 	}
 }
 
@@ -115,10 +120,29 @@ func TestContextMeterShowsOccupancyAndCompaction(t *testing.T) {
 	s.emit(event.ContextUsed{Tokens: event.Tokens{Input: 400_000, CacheRead: 100_000}}, event.Completed{Window: 1_000_000, Cost: 0.1, Turns: 1})
 	s.emit(event.Compacted{Before: 500_000})
 	view := s.view()
-	for _, want := range []string{"■■■■■■■■□□□□□□□□", "50%", "500.0k/1.0M", "compacted", "$0.1000"} {
+	for _, want := range []string{"50%", "500.0k/1.0M", "hit 20%", "█", "░", "compacted", "$0.1000"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("want %q:\n%s", want, view)
 		}
+	}
+}
+
+func TestMeterWaitsForUsageAndShowsNoZeros(t *testing.T) {
+	s := newScene(false)
+	s.emit(event.StatusChanged{State: "requesting"})
+	if view := s.view(); !strings.Contains(view, "waiting for usage") || strings.Contains(view, "hit 0%") {
+		t.Fatalf("want waiting state:\n%s", view)
+	}
+}
+
+func TestMeterSeparatesCacheStatesByGlyph(t *testing.T) {
+	row := meterRow(activity.Session{Context: 100, Window: 200, Cache: activity.Cache{Read: 50, Write: 25, Uncached: 25}}, 120)
+	if !strings.Contains(row, "██") || !strings.Contains(row, "▒") || !strings.Contains(row, "░") || !strings.Contains(row, "hit 50%") {
+		t.Fatalf("want three glyphs:\n%s", row)
+	}
+	narrow := meterRow(activity.Session{Context: 100, Window: 200, Cache: activity.Cache{Read: 50, Write: 25, Uncached: 25}}, 30)
+	if strings.ContainsAny(narrow, "█▒░") || !strings.Contains(narrow, "50%") || !strings.Contains(narrow, "hit 50%") {
+		t.Fatalf("want text only when narrow:\n%s", narrow)
 	}
 }
 
@@ -126,7 +150,7 @@ func TestContextWindowUnknownShowsTokensOnly(t *testing.T) {
 	s := newScene(false)
 	s.emit(event.ContextUsed{Tokens: event.Tokens{Input: 21_000}})
 	view := s.view()
-	if !strings.Contains(view, "21.0k tokens") || strings.Contains(view, "■") {
+	if !strings.Contains(view, "21.0k tokens") || strings.Contains(view, "█") {
 		t.Fatalf("must not invent a window:\n%s", view)
 	}
 }
@@ -211,7 +235,7 @@ func TestLayoutNeverOverflowsAtAnySize(t *testing.T) {
 }
 
 func TestPhaseTable(t *testing.T) {
-	p := Pacing{MinVisible: time.Second, Rollup: 5 * time.Second}.withDefaults()
+	p := Pacing{MinVisible: time.Second}.withDefaults()
 	now := time.Date(2026, 1, 1, 0, 0, 10, 0, time.UTC)
 	finished := func(ago time.Duration) activity.Activity {
 		return activity.Activity{Kind: activity.Execute, Finished: now.Add(-ago)}
@@ -230,7 +254,7 @@ func TestPhaseTable(t *testing.T) {
 		{"fresh, superseded", finished(200 * time.Millisecond), true, settled},
 		{"past minimum, superseded", finished(2 * time.Second), true, rolled},
 		{"past minimum, current", finished(2 * time.Second), false, settled},
-		{"past rollup, current", finished(6 * time.Second), false, rolled},
+		{"long past, current stays open", finished(time.Hour), false, settled},
 		{"pinned never rolls", pinned, true, settled},
 	}
 	for _, c := range cases {

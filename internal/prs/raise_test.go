@@ -3,6 +3,7 @@ package prs
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +16,8 @@ type fakeHost struct {
 	remErr  error
 	created []Entry
 	calls   int
+	failNew error
+	lag     bool // a new pull request is not yet counted as open
 }
 
 func (h *fakeHost) OpenCount(context.Context) (int, error) { h.calls++; return h.open, nil }
@@ -24,19 +27,28 @@ func (h *fakeHost) Remotes(context.Context) (map[string]Remote, error) {
 }
 func (h *fakeHost) Create(_ context.Context, e Entry) (int, error) {
 	h.calls++
+	if h.failNew != nil {
+		return 0, h.failNew
+	}
 	h.created = append(h.created, e)
-	h.open++
+	if !h.lag {
+		h.open++
+	}
 	return 100 + len(h.created), nil
 }
 
 type fakeRepo struct {
 	sizes  map[string]int
+	bases  map[string]Base
 	pushed []string
 	split  func(Entry) (Split, error)
 }
 
 func (r *fakeRepo) Size(_ context.Context, _, to string, _ []string) (int, error) {
 	return r.sizes[to], nil
+}
+func (r *fakeRepo) Base(_ context.Context, b string) (Base, string, error) {
+	return r.bases[b], "main", nil
 }
 func (r *fakeRepo) Push(_ context.Context, b string) error {
 	r.pushed = append(r.pushed, b)
@@ -186,5 +198,157 @@ func TestHeldMarksEntries(t *testing.T) {
 	f, _ := st.Load()
 	if f.Entries[0].State != StateHeld || len(h.created) != 0 {
 		t.Fatalf("%+v", f.Entries[0])
+	}
+}
+
+func TestFailedCreateKeepsItsCause(t *testing.T) {
+	h := &fakeHost{failNew: errors.New("gh pr create: exit status 1: GraphQL: base\nbranch is invalid")}
+	r, st := setup(t, h, &fakeRepo{sizes: map[string]int{"a": 10}}, ent("a", "main"))
+	if _, err := r.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f, _ := st.Load()
+	got := f.Entries[f.Find("a")].Reason
+	if want := "pull request not created: gh pr create: exit status 1: GraphQL: base branch is invalid"; got != want {
+		t.Fatalf("reason %q, want %q", got, want)
+	}
+}
+
+func TestMergedBaseIsRetargetedToWhereItWasMerged(t *testing.T) {
+	h := &fakeHost{remote: map[string]Remote{"a": {Number: 1, Merged: true}, "b": {Number: 2, Merged: true}}}
+	repo := &fakeRepo{sizes: map[string]int{"c": 10}}
+	// a was merged into main, b (based on a) into a's place, and c is based on b.
+	a, b, c := ent("a", "main"), ent("b", "a"), ent("c", "b")
+	r, st := setup(t, h, repo, a, b, c)
+	if _, err := r.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.created) != 1 || h.created[0].Branch != "c" || h.created[0].Base != "main" {
+		t.Fatalf("created %+v", h.created)
+	}
+	f, _ := st.Load()
+	if got := f.Entries[f.Find("c")].Base; got != "main" {
+		t.Fatalf("base %q", got)
+	}
+}
+
+func TestOpenLimitHoldsWhenGitHubLags(t *testing.T) {
+	h := &fakeHost{lag: true}
+	repo := &fakeRepo{sizes: map[string]int{"a": 1, "b": 1, "c": 1, "d": 1, "e": 1}}
+	r, _ := setup(t, h, repo, ent("a", "main"), ent("b", "a"), ent("c", "b"), ent("d", "c"), ent("e", "d"))
+	if _, err := r.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.created) != 3 {
+		t.Fatalf("raised %d with a limit of 3", len(h.created))
+	}
+}
+
+func TestBaseGoneAndMergedMovesToDefaultBranch(t *testing.T) {
+	h := &fakeHost{}
+	repo := &fakeRepo{sizes: map[string]int{"c": 1}, bases: map[string]Base{"gone": BaseMerged}}
+	r, st := setup(t, h, repo, ent("c", "gone"))
+	if _, err := r.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.created) != 1 || h.created[0].Base != "main" {
+		t.Fatalf("created %+v", h.created)
+	}
+	if f, _ := st.Load(); f.Entries[0].Base != "main" {
+		t.Fatalf("base %q", f.Entries[0].Base)
+	}
+}
+
+func TestBaseGoneAndNotMergedNeedsAnEngineer(t *testing.T) {
+	h := &fakeHost{}
+	repo := &fakeRepo{sizes: map[string]int{"c": 1}, bases: map[string]Base{"gone": BaseLost}}
+	r, st := setup(t, h, repo, ent("c", "gone"))
+	if _, err := r.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f, _ := st.Load()
+	if len(h.created) != 0 || f.Entries[0].State != StateNeedsEngineer || !strings.Contains(f.Entries[0].Reason, "gone from origin") {
+		t.Fatalf("created %d, entry %+v", len(h.created), f.Entries[0])
+	}
+}
+
+func TestEntryGivesUpAfterRepeatedFailuresAndRetriesWhenAsked(t *testing.T) {
+	h := &fakeHost{failNew: errors.New("boom")}
+	r, st := setup(t, h, &fakeRepo{sizes: map[string]int{"a": 1}}, ent("a", "main"))
+	for range MaxFailures + 2 {
+		if _, err := r.Run(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, _ := st.Load()
+	if e := f.Entries[0]; e.State != StateNeedsEngineer || e.Failures != MaxFailures || !strings.Contains(e.Reason, "boom") {
+		t.Fatalf("entry %+v", e)
+	}
+	h.failNew, r.Retry = nil, true
+	if _, err := r.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := st.Load(); f.Entries[0].Raised.IsZero() || f.Entries[0].Failures != 0 {
+		t.Fatalf("entry %+v", f.Entries[0])
+	}
+}
+
+func TestWholeStackMergedAndDeleted(t *testing.T) {
+	// a, b, c were raised and merged in order and their branches deleted; d and e
+	// are queued on them and must be raised against main.
+	remote := map[string]Remote{"a": {Number: 1, Merged: true}, "b": {Number: 2, Merged: true}, "c": {Number: 3, Merged: true}}
+	h := &fakeHost{remote: remote}
+	repo := &fakeRepo{sizes: map[string]int{"d": 1, "e": 1}, bases: map[string]Base{"c": BaseMerged}}
+	raised := time.Unix(5, 0)
+	a, b, c := ent("a", "main"), ent("b", "a"), ent("c", "b")
+	a.Raised, a.Number, b.Raised, b.Number, c.Raised, c.Number = raised, 1, raised, 2, raised, 3
+	r, st := setup(t, h, repo, a, b, c, ent("d", "c"), ent("e", "d"))
+	if _, err := r.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.created) != 2 || h.created[0].Base != "main" || h.created[1].Base != "d" {
+		t.Fatalf("created %+v", h.created)
+	}
+	if f, _ := st.Load(); f.Entries[f.Find("e")].Number == 0 {
+		t.Fatalf("e not raised")
+	}
+}
+
+func TestTakeEvaluatesWhileASlotIsFree(t *testing.T) {
+	h := &fakeHost{open: 1}
+	r, st := setup(t, h, &fakeRepo{sizes: map[string]int{"a": 10}}, ent("a", "main"))
+	res, err := r.Take(context.Background())
+	if err != nil || len(res.Raised) != 1 {
+		t.Fatalf("%+v, %v", res, err)
+	}
+	if f, _ := st.Load(); f.Evaluated.IsZero() {
+		t.Error("the evaluation time was not recorded")
+	}
+}
+
+func TestTakeAtTheLimitWaitsAnHour(t *testing.T) {
+	h := &fakeHost{open: 3}
+	r, _ := setup(t, h, &fakeRepo{sizes: map[string]int{"a": 10}}, ent("a", "main"))
+	ctx := context.Background()
+	if _, err := r.Take(ctx); err != nil { // never evaluated: evaluates
+		t.Fatal(err)
+	}
+	h.calls = 0
+	if _, err := r.Take(ctx); err != nil || h.calls != 1 { // only the open count is read
+		t.Fatalf("calls %d, %v", h.calls, err)
+	}
+	h.open = 2 // a slot frees: evaluated at once, however recent the last
+	if res, err := r.Take(ctx); err != nil || len(res.Raised) != 1 {
+		t.Fatalf("%+v, %v", res, err)
+	}
+}
+
+func TestTakeAtTheLimitEvaluatesAfterAnHour(t *testing.T) {
+	h := &fakeHost{open: 3}
+	r, st := setup(t, h, &fakeRepo{}, ent("a", "main"))
+	_ = st.Update(func(f *File) error { f.Evaluated = r.Now().Add(-time.Hour); return nil })
+	h.calls = 0
+	if _, err := r.Take(context.Background()); err != nil || h.calls < 2 {
+		t.Fatalf("calls %d, %v", h.calls, err)
 	}
 }

@@ -36,8 +36,10 @@ type loopModel struct {
 	status  *loop.Status
 	height  int
 	meter   meterState
-	held    string // why the loop is holding back, while it is
-	divider int    // the running iteration's divider
+	detail  detail
+	records []loop.Record // the iterations that have ended
+	held    string        // why the loop is holding back, while it is
+	divider int           // the running iteration's divider
 	// earlier is the transcript of activity no longer held, less the elided lines.
 	earlier []string
 	elided  int
@@ -64,7 +66,7 @@ func (m loopModel) chrome() []string {
 	if m.status != nil {
 		header = Header(*m.status, width)
 	}
-	lines := []string{header}
+	lines := []string{title(width), header}
 	if m.meter.source != nil {
 		lines = append(lines, mutedStyle.Render(fit(usageText(m.meter.latest, m.now), width)))
 	}
@@ -89,7 +91,9 @@ func (m loopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.resized(msg.Width, msg.Height), nil
 	case tea.KeyMsg:
 		// Only navigation: a loop takes no input, and no key ends it.
-		if f, handled := m.navigate(msg); handled {
+		if d, handled := m.detail.onKey(msg, len(m.records)); handled {
+			m.detail = d
+		} else if f, handled := m.navigate(msg); handled {
 			m.feed = f
 		} else if msg.String() == "enter" {
 			m.feed = m.toggleExpanded()
@@ -112,6 +116,7 @@ func (m loopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.trimmed(), nil
 	case endedMsg:
 		m.watch, m.status = nil, &msg.status
+		m.records = append(m.records, msg.record)
 		if msg.record.Worked != "" {
 			m.timeline.Retitle(m.divider, dividerText(msg.record.Iteration, msg.record.Worked))
 		}
@@ -178,7 +183,11 @@ func (m loopModel) trimmed() loopModel {
 }
 
 func (m loopModel) View() string {
-	rows := append(m.chrome(), m.view("↑ select · ctrl+c interrupt")...)
+	if m.detail.open {
+		rows := m.detail.view(m.detail.body(m.records, m.width), m.width, m.height)
+		return strings.Join(rows[:min(len(rows), max(m.height, 1))], "\n")
+	}
+	rows := append(m.chrome(), m.view("↑ select · c detail · ctrl+c interrupt")...)
 	return strings.Join(rows[:min(len(rows), max(m.height, 1))], "\n")
 }
 

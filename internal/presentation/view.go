@@ -15,15 +15,22 @@ type span struct{ start, end int }
 
 func (m model) View() string {
 	width := max(m.width, minWidth)
+	if m.over != nil {
+		header := m.header(width)
+		return strings.Join(append(header, m.over.view(width, max(m.height-len(header), 2))...), "\n")
+	}
 	rows := append(m.header(width), m.view("↑ select · ctrl+c quit")...)
 	return strings.Join(append(rows, m.footer(width)...), "\n")
 }
 
 func (m model) header(width int) []string {
 	s := m.timeline.Session
-	left := []segment{{"◆ " + firstNonEmpty(s.Model, "claude"), lipgloss.NewStyle().Foreground(accent)}, {" · " + m.activityState() + m.modeLabel(), mutedStyle}}
-	right := segment{fmt.Sprintf("session $%.4f · %d %s", s.Cost, s.Turns, plural(s.Turns, "turn", "turns")), mutedStyle}
-	rows := []string{spread(width, left, right, plainFill), meterRow(s, width)}
+	zones := []zone{
+		{text("◆ "+firstNonEmpty(s.Model, "claude"), lipgloss.NewStyle().Foreground(accent)), 0},
+		{text(m.activityState()+m.modeLabel(), mutedStyle), 0},
+		{text(fmt.Sprintf("session $%.4f · %d %s", s.Cost, s.Turns, plural(s.Turns, "turn", "turns")), mutedStyle), 1},
+	}
+	rows := []string{title(width), statusBar(zones, width), meterRow(s, width)}
 	if m.meter.source != nil {
 		rows = append(rows, mutedStyle.Render(fit(usageText(m.meter.latest, m.now), width)))
 	}

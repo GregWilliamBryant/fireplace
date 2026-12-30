@@ -218,7 +218,7 @@ func (s *shell) redirect(r *syntax.Redirect, at dirs) {
 		if w := s.word(r.Word); w.known && w.text != "" {
 			s.credential(w, at)
 		}
-	case syntax.RdrOut, syntax.AppOut, syntax.ClbOut, syntax.RdrAll, syntax.AppAll, syntax.RdrInOut:
+	case syntax.RdrOut, syntax.AppOut, syntax.RdrClob, syntax.RdrAll, syntax.AppAll, syntax.RdrInOut:
 		w := s.word(r.Word)
 		if paths, ok := s.targets[r]; ok && !w.known {
 			for _, path := range paths {

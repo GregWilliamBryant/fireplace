@@ -33,15 +33,57 @@ type Entry struct {
 	State string `json:"state,omitempty"`
 	// Split marks an entry produced by splitting; it is never split again.
 	Split bool `json:"split,omitempty"`
+	// Failures counts consecutive failed attempts to raise the entry.
+	Failures int `json:"failures,omitempty"`
 	// Raised is when fp raised the pull request, zero while queued.
 	Raised time.Time `json:"raised,omitzero"`
 	Number int       `json:"number,omitempty"`
+	// Seen is what GitHub last showed of the raised pull request.
+	Seen Seen `json:"seen,omitzero"`
+	// Changes are the changes detected since it was raised, oldest first.
+	Changes []Change `json:"changes,omitempty"`
+	// Reflows are the merges fp made into the branch, oldest first.
+	Reflows []Change `json:"reflows,omitempty"`
+	// Resolves counts agent attempts at the current reflow conflict.
+	Resolves int `json:"resolves,omitempty"`
+	// Answered records that an engineer answered a hold on a large rework, so
+	// the next reflow proceeds; it clears once the merge is made.
+	Answered bool `json:"answered,omitempty"`
+}
+
+// Seen is the observable state of a pull request, compared between evaluations.
+type Seen struct {
+	Head     string `json:"head,omitempty"`
+	Comments int    `json:"comments,omitempty"`
+	Reviews  int    `json:"reviews,omitempty"`
+	Closed   bool   `json:"closed,omitempty"`
+	Merged   bool   `json:"merged,omitempty"`
+	// BaseMerged is set once the base branch was merged.
+	BaseMerged bool `json:"base_merged,omitempty"`
+	Changes    bool `json:"changes,omitempty"`
+}
+
+// The kinds of change detected on a raised pull request.
+const (
+	ChangePushed    = "pushed"
+	ChangeMerged    = "base-merged"
+	ChangeClosed    = "closed"
+	ChangeRequested = "changes-requested"
+	ChangeComment   = "comment"
+)
+
+// Change is one detected change and when it was detected.
+type Change struct {
+	Kind string    `json:"kind"`
+	At   time.Time `json:"at"`
 }
 
 // File is the content of the state file.
 type File struct {
 	Version int     `json:"version"`
 	Entries []Entry `json:"entries"`
+	// Evaluated is when the queue was last evaluated, zero if never.
+	Evaluated time.Time `json:"evaluated,omitzero"`
 }
 
 // Find returns the index of the entry for branch, or -1.
@@ -81,11 +123,23 @@ func (f *File) Pending() []Entry {
 	return out
 }
 
+// Active reports whether the queue holds an entry to raise or a raised pull
+// request still to monitor.
+func (f *File) Active() bool {
+	for _, e := range f.Entries {
+		if e.Raised.IsZero() || !e.Seen.Closed && !e.Seen.Merged {
+			return true
+		}
+	}
+	return false
+}
+
 // Remote is what GitHub reports for a branch's pull request.
 type Remote struct {
 	Number int
 	Open   bool
 	Merged bool
+	Seen   Seen
 }
 
 // Reconcile makes GitHub authoritative: an entry whose branch has an open or
@@ -96,18 +150,89 @@ func (f *File) Reconcile(remote map[string]Remote, now time.Time) bool {
 	for i := range f.Entries {
 		e := &f.Entries[i]
 		r, ok := remote[e.Branch]
+		if ok && !e.Raised.IsZero() {
+			changed = e.observe(r, remote[e.Base].Merged, now) || changed
+		}
 		if !ok || (!r.Open && !r.Merged) {
 			continue
 		}
-		if e.Raised.IsZero() || e.Number != r.Number || e.Reason != "" || e.State != "" {
+		keep := e.State == StateConflict && !e.Raised.IsZero()
+		if e.Raised.IsZero() || e.Number != r.Number || !keep && (e.Reason != "" || e.State != "") {
 			if e.Raised.IsZero() {
 				e.Raised = now
 			}
-			e.Number, e.Reason, e.State = r.Number, "", ""
+			e.Number = r.Number
+			if !keep {
+				e.Reason, e.State = "", ""
+			}
+			changed = true
+		}
+	}
+	return f.retarget(remote) || changed
+}
+
+// observe records the changes between what was last seen of e's pull request
+// and r, in a fixed order, and remembers r. The first sight records nothing.
+func (e *Entry) observe(r Remote, baseMerged bool, now time.Time) bool {
+	was, is := e.Seen, r.Seen
+	is.Closed, is.Merged, is.BaseMerged = !r.Open && !r.Merged, r.Merged, baseMerged || was.BaseMerged
+	if is == was {
+		return false
+	}
+	if was != (Seen{}) {
+		for _, c := range []struct {
+			kind string
+			on   bool
+		}{
+			{ChangePushed, is.Head != was.Head},
+			{ChangeMerged, is.BaseMerged && !was.BaseMerged},
+			{ChangeClosed, is.Closed && !was.Closed},
+			{ChangeRequested, is.Changes && !was.Changes},
+			{ChangeComment, is.Comments > was.Comments || is.Reviews > was.Reviews},
+		} {
+			if c.on {
+				e.Changes = append(e.Changes, Change{c.kind, now})
+			}
+		}
+	}
+	e.Seen = is
+	return true
+}
+
+// retarget moves each unraised entry whose base branch has been merged onto the
+// base that branch was merged into. GitHub deletes a merged branch, and a pull
+// request cannot be created against a branch that no longer exists.
+func (f *File) retarget(remote map[string]Remote) bool {
+	changed := false
+	for i := range f.Entries {
+		e := &f.Entries[i]
+		if !e.Raised.IsZero() {
+			continue
+		}
+		// The bound stops a cycle in a hand-edited file.
+		for range len(f.Entries) {
+			j := f.Find(e.Base)
+			if j < 0 || !remote[e.Base].Merged {
+				break
+			}
+			e.Base = f.Entries[j].Base
 			changed = true
 		}
 	}
 	return changed
+}
+
+// Retry lets entries that gave up after repeated failures be tried again.
+func (f *File) Retry() {
+	for i := range f.Entries {
+		if e := &f.Entries[i]; e.Raised.IsZero() && e.Failures > 0 && e.State == StateNeedsEngineer {
+			e.Failures, e.State = 0, StateQueued
+		}
+		// An engineer's answer resumes a stopped reflow from where it stopped.
+		if e := &f.Entries[i]; !e.Raised.IsZero() && e.State == StateNeedsEngineer {
+			e.State, e.Reason, e.Resolves, e.Answered = "", "", 0, true
+		}
+	}
 }
 
 // Store is the state file at Path.

@@ -84,7 +84,7 @@ func TestAttribution(t *testing.T) {
 		{"complete", doc(open, "C"), doc("Complete", "X"), report(Complete, "T1"), "T1", ""},
 	}
 	for _, tt := range tests {
-		worked, disagreement := attribute(tt.before, tt.after, tt.report)
+		worked, disagreement := attribute(tt.before, tt.after, tt.report, KindWork)
 		if worked != tt.worked || (tt.disagreement == "") != (disagreement == "") || !strings.Contains(disagreement, tt.disagreement) {
 			t.Errorf("%s: %q, %q", tt.name, worked, disagreement)
 		}
@@ -206,5 +206,21 @@ func TestStatusFollowsTheTaskAndContinuesFromEarlierRuns(t *testing.T) {
 	// The task just finished is still shown, with what it took.
 	if after[1].Task != "T2" || after[1].Attempts != 2 || after[1].SpecElapsed <= spent.SpecElapsed {
 		t.Errorf("at the end: %+v", after[1])
+	}
+}
+
+func TestAReviewsOutcomeIsNotComparedWithTheSpecState(t *testing.T) {
+	complete := Document{State: "Complete", Tasks: []Task{{ID: "T1", Marker: "[X]"}}}
+	open := Document{State: "In progress", Tasks: []Task{{ID: "T1", Marker: "[P]"}}}
+	for _, kind := range []Kind{KindReview, KindFix, KindRework} {
+		if _, d := attribute(complete, complete, &Report{Outcome: Progress}, kind); d != "" {
+			t.Errorf("%q, progress on a Complete spec: %s", kind, d)
+		}
+		if _, d := attribute(open, open, &Report{Outcome: Complete}, kind); d != "" {
+			t.Errorf("%q, complete on an open spec: %s", kind, d)
+		}
+	}
+	if _, d := attribute(complete, complete, &Report{Outcome: Progress}, KindWork); d == "" {
+		t.Error("a work iteration's disagreement is no longer reported")
 	}
 }

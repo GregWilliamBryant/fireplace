@@ -58,11 +58,17 @@ type Activity struct {
 	Finished   time.Time
 }
 
+// Cache is the latest model call's context by cache state: read from the cache,
+// newly written to it, or uncached.
+type Cache struct{ Read, Write, Uncached int }
+
 type Session struct {
-	Model       string
-	State       string
-	Context     int
-	Window      int
+	Model   string
+	State   string
+	Context int
+	Window  int
+	// Cache splits Context by what the prompt cache did with it.
+	Cache       Cache
 	Cost        float64
 	Turns       int
 	Compactions int

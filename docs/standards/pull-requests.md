@@ -16,8 +16,11 @@ and `gh` and stores no credentials.
   records a branch. `-branch` defaults to the checked-out branch, `-base` to the
   nearest queued or open branch it descends from, else the default branch.
   Writes the state file only; re-queueing a branch replaces its unraised entry.
-- `fp -prs -raise` evaluates the queue now. A loop also evaluates it after each
-  iteration. An empty queue makes no `gh` request.
+- `fp -prs -raise` evaluates the queue now. A loop also evaluates it before each
+  iteration and when it queues a branch, with no background process: while
+  fewer than `prs.maxOpen` pull requests are open every time, at the limit only
+  if the last evaluation (the state file's `evaluated`) was an hour or more ago.
+  An empty queue makes no `gh` request.
 
 ## Settings
 
@@ -29,6 +32,8 @@ default; an invalid or unknown setting stops a loop, naming the setting.
 | `prs.hold.start`, `prs.hold.end` | `09:00`, `17:30` | Local `HH:MM` window; end must be after start. `prs.hold: null` disables the rule. |
 | `prs.hold.days` | `[]` (every day) | Any of `sun`..`sat`. |
 | `prs.maxOpen` | `3` | Raise nothing while the current GitHub user has this many open PRs in the repo (min 1). `null` disables. |
+| `prs.rework` | `500` | Changed lines in one change above which, with no supporting comment, a reflow waits for an engineer (`0` disables). |
+| `prs.maxResolve` | | Agent attempts at one reflow conflict before the entry needs an engineer. |
 | `prs.size.max` | `200` | Largest size, in added plus deleted lines against the base. |
 | `prs.size.tolerance` | `10` | Percent over `max` still treated as within the limit. |
 | `prs.size.target` | `100` | Size at which an iteration is told to finish and queue (not above `max`). |
@@ -66,6 +71,46 @@ Entry fields: `branch`, `base`, `title`, `body`, `spec`, `queued` (time),
 `needs engineer`), `split` (made by a split), `raised` (time) and `number` once
 raised. Titles and branch names follow `[PR NN] <spec>: ...` and
 `pr/<NN>-<spec>-<slug>`; `fp` records but does not enforce them.
+
+## When a pull request cannot be raised
+
+- **Merged bases.** GitHub deletes a branch when its pull request merges. Before
+  raising an entry, `fp` checks that its base is still on origin. If the base is
+  gone and the default branch contains it, the entry is raised against the
+  default branch. If the base is gone and not merged, the entry becomes
+  `needs engineer`, with the reason.
+- **Failures.** A failed push or pull request creation keeps its cause in the
+  entry's reason. After 3 consecutive failures the entry becomes `needs
+  engineer` and is not tried again by the loop. `fp -prs -raise` tries it again.
+  `fp -prs` lists entries that need an engineer first, because everything stacked
+  on them waits.
+- **Open limit.** GitHub's list of open pull requests can lag a new one, so `fp`
+  counts the open pull requests it read at the start of a run plus those it has
+  raised since, and never raises past the limit.
+
+## Stack flow
+
+New work branches from the tip of the last unmerged branch (else the default
+branch), whatever is checked out, named from the spec; a branch is renamed from
+its pull request title when queued, never after it is pushed. Evaluation runs
+only when `fp` takes on work, queues, or `-prs -raise` is run; it raises,
+monitors and reflows the whole queue and makes no model request to monitor.
+
+- **Monitoring.** For each raised pull request `fp` records, with the time in
+  `changes`, a push, a merged base, a close, a review requesting changes and a
+  comment.
+- **Reflow.** A change is merged into each branch above it in stack order, then
+  verified with the checks and pushed; never rebased, never force-pushed. A
+  merged base moves its dependants onto the default branch. A conflict or failed
+  check starts an agent on that branch only (a temporary worktree), given the
+  conflict and the pull request discussion, up to `prs.maxResolve` times, then
+  the entry is `needs engineer` and what is above it is left alone.
+- **Rework gate.** A change over `prs.rework` lines that no comment supports (or
+  that does not answer a requested review) holds the entry as `needs engineer`.
+  `fp -prs -raise` is the engineer's answer and the reflow resumes.
+- **Visibility.** `fp -prs` shows each entry's base, state and its last change
+  and reflow. Each reflow adds a line to `.local/tools/fireplace/reflow.log`
+  (time, branch, base, `clean`, `resolved by agent` or `stopped: <why>`).
 
 ## Iterations
 

@@ -88,7 +88,7 @@ type Engine struct {
 	Pacer  *Pacer
 	Paused func(message string)
 	Warned func(message string)
-	// Raise, if set, is called after each iteration is recorded, so queued
+	// Raise, if set, is called before each iteration takes on work, so queued
 	// pull requests are raised as soon as the rules allow.
 	Raise func(ctx context.Context)
 	// Branch, if set, measures the working branch against its base. A nil
@@ -183,6 +183,9 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 			}
 			fingerprint = e.Wrap.Fingerprint(ctx)
 		}
+		if e.Raise != nil {
+			e.Raise(ctx)
+		}
 		result.Iterations++
 		request := Request{
 			SchemaVersion: SchemaVersion, Spec: e.Spec.Path(),
@@ -212,7 +215,7 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 		state := after.State
 		record.State = state
 		if readErr == nil {
-			record.Worked, record.Disagreement = attribute(doc, after, report)
+			record.Worked, record.Disagreement = attribute(doc, after, report, kind)
 			record.Phase = phaseOf(doc, record.Worked)
 		}
 		if e.Branch != nil {
@@ -233,9 +236,6 @@ func (e Engine) Run(ctx context.Context) (Result, error) {
 			return result, fmt.Errorf("record iteration %d: %w", result.Iterations, err)
 		}
 		past.add(record)
-		if e.Raise != nil {
-			e.Raise(ctx)
-		}
 		if e.Pacer != nil {
 			anchor = e.Pacer.Now()
 		}
