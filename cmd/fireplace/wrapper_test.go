@@ -58,7 +58,7 @@ func TestWrapperQueuesTheBranchThenStartsTheNextOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	f, err := prs.NewStore(dir).Load()
-	if err != nil || len(f.Entries) != 1 || f.Entries[0].Branch != "feature" || f.Entries[0].Title != "demo: Add a" ||
+	if err != nil || len(f.Entries) != 1 || f.Entries[0].Branch != "demo-add-a" || f.Entries[0].Title != "demo: Add a" ||
 		!strings.Contains(f.Entries[0].Body, "adds a") || f.Entries[0].Base != "main" {
 		t.Fatalf("%+v, %v", f, err)
 	}
@@ -69,7 +69,7 @@ func TestWrapperQueuesTheBranchThenStartsTheNextOne(t *testing.T) {
 	if err != nil || name != "pr/02-demo" || gitIn(t, dir, "branch", "--show-current") != name {
 		t.Fatalf("%q, %v", name, err)
 	}
-	if b := branchSize(dir, cfg)(ctx); b == nil || b.Size != 0 || b.Queued || b.Base != "feature" {
+	if b := branchSize(dir, cfg)(ctx); b == nil || b.Size != 0 || b.Queued || b.Base != "demo-add-a" {
 		t.Errorf("after advancing: %+v", b)
 	}
 	cfg.PRs.Review.Enabled = false
