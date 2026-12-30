@@ -108,3 +108,31 @@ func TestContextMapShowsBoundaryAndSplit(t *testing.T) {
 		t.Errorf("want unavailable, got:\n%s", out)
 	}
 }
+
+func TestComparisonReusedAddedChangedAndFirstDiff(t *testing.T) {
+	orig := openTranscript
+	openTranscript = func(id string) (transcript.Context, error) {
+		if id == "a" {
+			return transcript.Context{Parts: []transcript.Part{{Label: "system", Tokens: 50}, {Label: "memory", Tokens: 50}}}, nil
+		}
+		return transcript.Context{Parts: []transcript.Part{{Label: "system", Tokens: 50}, {Label: "memory", Tokens: 70}}}, nil
+	}
+	defer func() { openTranscript = orig }()
+	rec := func(n int, s string, read, write, in int64) loop.Record {
+		return loop.Record{Iteration: n, Usage: &usage.Measurement{Session: s, Spend: usage.Spend{CacheRead: &read, CacheWrite: &write, Input: &in}}}
+	}
+	recs := []loop.Record{rec(1, "a", 100, 0, 0), rec(2, "b", 50, 20, 30)}
+	out := strings.Join(comparison(recs, 1, 100), "\n")
+	for _, want := range []string{"reused", "added", "changed", "first differing part: #2 memory"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	r, a, c := reuse(tableRow{context: 100}, tableRow{context: 100, read: 50})
+	if r != 50 || a != 0 || c != 50 {
+		t.Errorf("reuse = %d %d %d", r, a, c)
+	}
+	if out := comparison(recs, 0, 100); len(out) != 1 {
+		t.Errorf("first iteration: %v", out)
+	}
+}

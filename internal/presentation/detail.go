@@ -75,5 +75,8 @@ func (d detail) body(records []loop.Record, width int) []string {
 	if d.page == 1 && d.chosen < len(records) {
 		return contextMap(records[d.chosen], width)
 	}
+	if d.page == 2 && d.chosen < len(records) {
+		return comparison(records, d.chosen, width)
+	}
 	return []string{fmt.Sprintf("iteration %d of %d", d.chosen+1, len(records))}
 }
