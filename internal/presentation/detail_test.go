@@ -7,6 +7,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"fireplace/internal/loop"
+	"fireplace/internal/transcript"
 	"fireplace/internal/usage"
 )
 
@@ -85,5 +86,25 @@ func TestBrowserStaysOpenAndQuits(t *testing.T) {
 	}
 	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")}); cmd == nil {
 		t.Fatal("q did not quit")
+	}
+}
+
+func TestContextMapShowsBoundaryAndSplit(t *testing.T) {
+	orig := openTranscript
+	openTranscript = func(string) (transcript.Context, error) {
+		return transcript.Context{Parts: []transcript.Part{{Label: "system", Tokens: 60}, {Label: "user", Tokens: 60}, {Label: "assistant", Tokens: 80}}}, nil
+	}
+	defer func() { openTranscript = orig }()
+	read, write, in := int64(100), int64(50), int64(50)
+	r := loop.Record{Iteration: 3, Usage: &usage.Measurement{Session: "s", Spend: usage.Spend{CacheRead: &read, CacheWrite: &write, Input: &in}}}
+	out := strings.Join(contextMap(r, 100), "\n")
+	for _, want := range []string{"cache boundary", "split", "~60", "(exact)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	r.Usage.Session = ""
+	if out := strings.Join(contextMap(r, 100), "\n"); !strings.Contains(out, "parts unavailable") {
+		t.Errorf("want unavailable, got:\n%s", out)
 	}
 }
