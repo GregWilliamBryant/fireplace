@@ -33,6 +33,8 @@ type Entry struct {
 	State string `json:"state,omitempty"`
 	// Split marks an entry produced by splitting; it is never split again.
 	Split bool `json:"split,omitempty"`
+	// Failures counts consecutive failed attempts to raise the entry.
+	Failures int `json:"failures,omitempty"`
 	// Raised is when fp raised the pull request, zero while queued.
 	Raised time.Time `json:"raised,omitzero"`
 	Number int       `json:"number,omitempty"`
@@ -107,7 +109,39 @@ func (f *File) Reconcile(remote map[string]Remote, now time.Time) bool {
 			changed = true
 		}
 	}
+	return f.retarget(remote) || changed
+}
+
+// retarget moves each unraised entry whose base branch has been merged onto the
+// base that branch was merged into. GitHub deletes a merged branch, and a pull
+// request cannot be created against a branch that no longer exists.
+func (f *File) retarget(remote map[string]Remote) bool {
+	changed := false
+	for i := range f.Entries {
+		e := &f.Entries[i]
+		if !e.Raised.IsZero() {
+			continue
+		}
+		// The bound stops a cycle in a hand-edited file.
+		for range len(f.Entries) {
+			j := f.Find(e.Base)
+			if j < 0 || !remote[e.Base].Merged {
+				break
+			}
+			e.Base = f.Entries[j].Base
+			changed = true
+		}
+	}
 	return changed
+}
+
+// Retry lets entries that gave up after repeated failures be tried again.
+func (f *File) Retry() {
+	for i := range f.Entries {
+		if e := &f.Entries[i]; e.Raised.IsZero() && e.Failures > 0 && e.State == StateNeedsEngineer {
+			e.Failures, e.State = 0, StateQueued
+		}
+	}
 }
 
 // Store is the state file at Path.

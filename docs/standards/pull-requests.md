@@ -67,6 +67,22 @@ Entry fields: `branch`, `base`, `title`, `body`, `spec`, `queued` (time),
 raised. Titles and branch names follow `[PR NN] <spec>: ...` and
 `pr/<NN>-<spec>-<slug>`; `fp` records but does not enforce them.
 
+## When a pull request cannot be raised
+
+- **Merged bases.** GitHub deletes a branch when its pull request merges. Before
+  raising an entry, `fp` checks that its base is still on origin. If the base is
+  gone and the default branch contains it, the entry is raised against the
+  default branch. If the base is gone and not merged, the entry becomes
+  `needs engineer`, with the reason.
+- **Failures.** A failed push or pull request creation keeps its cause in the
+  entry's reason. After 3 consecutive failures the entry becomes `needs
+  engineer` and is not tried again by the loop. `fp -prs -raise` tries it again.
+  `fp -prs` lists entries that need an engineer first, because everything stacked
+  on them waits.
+- **Open limit.** GitHub's list of open pull requests can lag a new one, so `fp`
+  counts the open pull requests it read at the start of a run plus those it has
+  raised since, and never raises past the limit.
+
 ## Iterations
 
 The iteration prompt carries `target`, `max` and the working branch's size

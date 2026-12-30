@@ -133,3 +133,39 @@ func TestSplitUnverifiableCannotSplit(t *testing.T) {
 		t.Fatal("part branch created despite failure")
 	}
 }
+
+func TestBaseOnOrigin(t *testing.T) {
+	run := func(origin string, merged bool) Git {
+		return Git{Run: func(_ context.Context, args ...string) ([]byte, error) {
+			switch args[0] {
+			case "symbolic-ref":
+				return []byte("origin/main\n"), nil
+			case "ls-remote":
+				return []byte(origin), nil
+			case "merge-base":
+				if merged {
+					return nil, nil
+				}
+				return nil, errors.New("not an ancestor")
+			}
+			return nil, nil // fetch, rev-parse
+		}}
+	}
+	for name, c := range map[string]struct {
+		origin string
+		merged bool
+		want   Base
+	}{
+		"still on origin": {"abc\trefs/heads/x\n", false, BaseExists},
+		"gone and merged": {"", true, BaseMerged},
+		"gone and not":    {"", false, BaseLost},
+	} {
+		got, def, err := run(c.origin, c.merged).Base(context.Background(), "x")
+		if err != nil || got != c.want || def != "main" {
+			t.Errorf("%s: got %v %q %v", name, got, def, err)
+		}
+	}
+	if got, _, _ := run("", false).Base(context.Background(), "main"); got != BaseExists {
+		t.Errorf("the default branch is always there, got %v", got)
+	}
+}

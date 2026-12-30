@@ -44,9 +44,17 @@ type Evaluator struct {
 	Config config.PRs
 	Now    func() time.Time
 	Open   Open
+	// Raised is how many pull requests this run has raised so far. GitHub's list
+	// can lag a new pull request, so the count is never below what it reported at
+	// the start of the run plus Raised.
+	Raised int
 
+	start    *int
 	reported string
 }
+
+// Begin starts a run: the open count is read afresh and nothing is raised yet.
+func (e *Evaluator) Begin() { e.start, e.Raised = nil, 0 }
 
 // Evaluate returns whether a pull request may be raised now. With nothing
 // pending it does nothing and makes no gh request. Disabled rules are not
@@ -60,13 +68,17 @@ func (e *Evaluator) Evaluate(ctx context.Context, pending int) Verdict {
 			return Verdict{State: StateHeld, Reason: "held until " + end.Format("15:04")}
 		}
 	}
-	if max := e.Config.MaxOpen; max != nil {
+	if limit := e.Config.MaxOpen; limit != nil {
 		n, err := e.Open.OpenCount(ctx)
 		if err != nil {
 			return Verdict{State: StateQueued, Reason: "open pull requests unknown", Cause: e.once(err.Error())}
 		}
-		if n >= *max {
-			return Verdict{State: StateWaitingSlot, Reason: fmt.Sprintf("%d open pull requests, limit %d", n, *max)}
+		if e.start == nil {
+			e.start = &n
+		}
+		n = max(n, *e.start+e.Raised)
+		if n >= *limit {
+			return Verdict{State: StateWaitingSlot, Reason: fmt.Sprintf("%d open pull requests, limit %d", n, *limit)}
 		}
 	}
 	return Verdict{Allowed: true}

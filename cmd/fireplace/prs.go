@@ -40,7 +40,9 @@ func raiseNow(ctx context.Context, out io.Writer, dir string) error {
 	if err := cfg.PRs.Validate(); err != nil {
 		return err
 	}
-	res, err := newRaiser(dir, cfg).Run(ctx)
+	r := newRaiser(dir, cfg)
+	r.Retry = true // an explicit request tries entries that gave up again
+	res, err := r.Run(ctx)
 	showPRs(out, res)
 	return err
 }
