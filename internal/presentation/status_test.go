@@ -23,12 +23,12 @@ var sample = loop.Status{
 }
 
 func TestHeader(t *testing.T) {
-	want := "◆ demo · T2 · iteration 3/50 · attempt 2 · task 4m10s · spec 1h02m"
+	want := "◆ demo │ T2 · iteration 3/50 · attempt 2 │ task 4m10s · spec 1h02m"
 	if got := Header(sample, 0); got != want {
 		t.Errorf("%q", got)
 	}
 	idle := loop.Status{Spec: "demo", Iteration: 1, Limit: 50}
-	if got := Header(idle, 0); got != "◆ demo · no task · iteration 1/50 · spec 0.0s" {
+	if got := Header(idle, 0); got != "◆ demo │ no task · iteration 1/50 │ spec 0.0s" {
 		t.Errorf("%q", got)
 	}
 }
@@ -44,7 +44,7 @@ func TestHeaderTruncatesToOneLine(t *testing.T) {
 			}
 		}
 	}
-	if got := Header(sample, 12); got != "◆ demo · T2…" {
+	if got := Header(sample, 12); got != "◆ demo │ T2…" {
 		t.Errorf("%q", got)
 	}
 }
@@ -122,7 +122,7 @@ func TestPinnedHeaderStaysAboveTheActivity(t *testing.T) {
 		s.events(event.Denied{Tool: "Bash", Target: strings.Repeat("long ", 40), Reason: "no"})
 	}
 	rows := s.step(tickMsg{})
-	if len(rows) != 6 || !strings.HasPrefix(rows[0], "◆ demo · T1") || !strings.Contains(rows[5], "earlier") {
+	if len(rows) != 6 || !strings.HasPrefix(rows[0], "fireplace") || !strings.HasPrefix(rows[1], "◆ demo │ T1") || !strings.Contains(rows[5], "earlier") {
 		t.Errorf("%q", rows)
 	}
 }

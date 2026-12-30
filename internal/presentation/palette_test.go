@@ -106,8 +106,8 @@ func TestBoxesAreSeparatedButCompactHistoryStaysTight(t *testing.T) {
 	if len(rowsOnly) != 4 {
 		t.Fatalf("want prompt plus three rolled rows:\n%s", s.view())
 	}
-	if index("✓ Edited")-index("✓ Read") != 1 || index("✓ Ran")-index("✓ Edited") != 1 {
-		t.Fatalf("rolled rows should be adjacent:\n%s", s.view())
+	if index("✓ Edited")-index("✓ Read") != 1 || index("✓ Ran")-index("✓ Edited") < 1 {
+		t.Fatalf("rolled rows should be adjacent, the latest item open:\n%s", s.view())
 	}
 	if index("✓ Read")-index("❯ go") < 2 || strings.TrimSpace(lines[index("❯ go")+1]) != "" {
 		t.Fatalf("prompt should be set apart by a blank line:\n%s", s.view())

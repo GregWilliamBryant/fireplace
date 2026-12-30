@@ -64,7 +64,7 @@ func (m loopModel) chrome() []string {
 	if m.status != nil {
 		header = Header(*m.status, width)
 	}
-	lines := []string{header}
+	lines := []string{title(width), header}
 	if m.meter.source != nil {
 		lines = append(lines, mutedStyle.Render(fit(usageText(m.meter.latest, m.now), width)))
 	}

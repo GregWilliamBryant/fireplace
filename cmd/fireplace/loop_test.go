@@ -71,12 +71,12 @@ func TestPipedRunPrintsTheHeaderAtEachBoundary(t *testing.T) {
 	}
 	want := []string{
 		`-spec uses Claude's default model: --model in config "args" is not passed`,
-		"◆ demo · no task · iteration 1/1 · spec Ns",
+		"◆ demo │ no task · iteration 1/1 │ spec Ns",
 		"5h 12% resets then · week usage unknown",
 		"✓ Done · 0 turns · $0.0000 · Ns",
 		"iteration 1 · progress · T1 · worked · Ns",
 		"iteration 1 · spec.md is taken over the report: the report names task T2 but spec.md shows T1",
-		"◆ demo · T1 · iteration 1/1 · attempt 1 · task Ns · spec Ns",
+		"◆ demo │ T1 · iteration 1/1 · attempt 1 │ task Ns · spec Ns",
 		"5h 12% resets then · week usage unknown",
 	}
 	if got := piped(); strings.Join(got, "\n") != strings.Join(want, "\n") {
@@ -106,7 +106,7 @@ func TestPipedRunPrintsTheHeaderAtEachBoundary(t *testing.T) {
 		t.Errorf("the prompt does not name the spec and end with promotion:\n%s", args[i+1])
 	}
 	// The next run carries on from what was recorded.
-	if got := piped(); got[1] != "◆ demo · T1 · iteration 1/1 · attempt 2 · task Ns · spec Ns" {
+	if got := piped(); got[1] != "◆ demo │ T1 · iteration 1/1 · attempt 2 │ task Ns · spec Ns" {
 		t.Errorf("second run:\n%s", strings.Join(got, "\n"))
 	}
 	// The command line reaches the same loop from the working directory.

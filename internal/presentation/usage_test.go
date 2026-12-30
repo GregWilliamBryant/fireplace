@@ -104,18 +104,18 @@ func TestPinnedLoopShowsUsageAndAPauseUntilTheNextIteration(t *testing.T) {
 	s.iteration(1, "T1")
 	s.step(s.model.meter.read()())
 	rows := s.step(loopEventMsg{event.RateLimit{Weekly: window(23, time.Time{})}})
-	shows(t, rows[1], "5h 42%", "week 23%")
+	shows(t, rows[2], "5h 42%", "week 23%")
 
 	rows = s.step(pausedMsg("5-hour limit reached: waiting until 15:04 for it to reset"))
-	shows(t, rows[2], "waiting until 15:04")
+	shows(t, rows[3], "waiting until 15:04")
 	if len(rows) != 10 {
 		t.Errorf("the pause line was not allowed for: %d rows", len(rows))
 	}
 	rows = s.step(tickMsg{})
-	shows(t, rows[2], "waiting until 15:04")
+	shows(t, rows[3], "waiting until 15:04")
 
 	rows = s.iteration(2, "T1")
-	if strings.Contains(rows[2], "waiting until") || len(rows) != 10 {
+	if strings.Contains(rows[3], "waiting until") || len(rows) != 10 {
 		t.Errorf("the pause outlived it:\n%s", strings.Join(rows, "\n"))
 	}
 }

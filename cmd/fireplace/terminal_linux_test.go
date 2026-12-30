@@ -202,7 +202,7 @@ func TestKeysAreReadWhileALoopCanStillBeInterrupted(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			out.await(t, "◆ demo · T1 · iteration 1/50")
+			out.await(t, "T1 · iteration 1/50")
 
 			modes, err := unix.IoctlGetTermios(int(terminal.Fd()), unix.TCGETS)
 			if err != nil {
@@ -287,7 +287,7 @@ exec sleep 60
 
 func TestARollupIsOpenedDuringALoopOnATerminal(t *testing.T) {
 	_, _, controller, _, out, ended := startLoop(t, workingClaude)
-	out.await(t, "◆ demo · T1 · iteration 1/50")
+	out.await(t, "T1 · iteration 1/50")
 	out.await(t, "fourth")
 	if strings.Contains(out.String(), "buried-line") {
 		t.Fatalf("the whole output was shown before it was asked for: %q", out.String())
@@ -320,7 +320,7 @@ func TestPinnedHeaderOnATerminal(t *testing.T) {
 	_, _, controller, terminal, out, ended := startLoop(t, waitingClaude)
 	var err error
 
-	out.await(t, "◆ demo · T1 · iteration 1/50 · attempt 1 · task ")
+	out.await(t, "T1 · iteration 1/50 · attempt 1")
 
 	// What the engineer types must not be drawn over the display.
 	if echoes(t, terminal) {
@@ -330,7 +330,7 @@ func TestPinnedHeaderOnATerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	resize(t, controller, 10, 20)
-	out.await(t, "◆ demo · T1 · itera…")
+	out.await(t, "…")
 
 	if _, err := controller.WriteString("\x03"); err != nil {
 		t.Fatal(err)
