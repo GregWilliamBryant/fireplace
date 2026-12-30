@@ -97,6 +97,21 @@ func (g Git) MergeInto(ctx context.Context, branch, from string, verify Verifier
 	return MergeClean, nil
 }
 
+// Conflict is what the agent is given to resolve one reflow conflict.
+type Conflict struct {
+	Branch, From string
+	Number       int
+	// Why is the merge conflict or the failed check.
+	Why string
+}
+
+// Resolver resolves a reflow conflict on one branch only: it merges From into
+// Branch, fixes the result and pushes it without force. It never changes the
+// checked-out branch.
+type Resolver interface {
+	Resolve(ctx context.Context, c Conflict) error
+}
+
 // Reflowed is one entry brought up to date.
 type Reflowed struct {
 	Branch, From string
@@ -108,7 +123,7 @@ type Reflowed struct {
 // it, in stack order. An entry whose base was merged moves onto the default
 // branch. A conflict marks the entry and leaves everything above it alone.
 // It makes no model request.
-func (f *File) Reflow(ctx context.Context, remote map[string]Remote, m Merger, verify Verifier, def string, now time.Time) []Reflowed {
+func (f *File) Reflow(ctx context.Context, remote map[string]Remote, m Merger, verify Verifier, def string, now time.Time, res Resolver, maxResolve int) []Reflowed {
 	var out []Reflowed
 	blocked := map[string]bool{}
 	for _, s := range f.Stack(remote) {
@@ -129,22 +144,40 @@ func (f *File) Reflow(ctx context.Context, remote map[string]Remote, m Merger, v
 		if from == "" {
 			continue
 		}
-		res, err := m.MergeInto(ctx, e.Branch, from, verify)
+		got, err := m.MergeInto(ctx, e.Branch, from, verify)
 		var c ErrConflict
+		// An agent works on the one conflicting branch, then the merge is tried
+		// again, so the result is verified as any other.
+		for res != nil && errors.As(err, &c) && e.Resolves < maxResolve {
+			e.Resolves++
+			if rerr := res.Resolve(ctx, Conflict{Branch: e.Branch, From: from, Number: e.Number, Why: c.Why}); rerr != nil {
+				c = ErrConflict{Why: c.Why + "; agent: " + short(rerr)}
+				err = c
+				continue
+			}
+			got, err = m.MergeInto(ctx, e.Branch, from, verify)
+			if err == nil {
+				e.Reflows = append(e.Reflows, Change{Kind: "resolved " + from, At: now})
+			}
+		}
 		switch {
 		case errors.As(err, &c):
 			e.State, e.Reason = StateConflict, c.Why
+			if res != nil && e.Resolves >= maxResolve {
+				e.State = StateNeedsEngineer
+				e.Reason = fmt.Sprintf("conflict unresolved after %d agent attempts: %s", e.Resolves, c.Why)
+			}
 			blocked[e.Branch] = true
 			out = append(out, Reflowed{Branch: e.Branch, From: from, Why: c.Why})
 		case err != nil:
 			// Transient: try again at the next evaluation.
 			blocked[e.Branch] = true
-		case res == MergeClean:
-			e.Base = from
+		case got == MergeClean:
+			e.Base, e.Resolves = from, 0
 			e.Reflows = append(e.Reflows, Change{Kind: "merged " + from, At: now})
 			out = append(out, Reflowed{Branch: e.Branch, From: from, Clean: true})
 		default:
-			e.Base = from
+			e.Base, e.Resolves = from, 0
 		}
 	}
 	return out

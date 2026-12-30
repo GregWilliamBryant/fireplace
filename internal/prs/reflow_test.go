@@ -33,7 +33,7 @@ func raisedEntry(b, base string, at int) Entry {
 func TestReflowInStackOrderStopsAtConflict(t *testing.T) {
 	f := File{Entries: []Entry{raisedEntry("a", "main", 1), raisedEntry("b", "a", 2), raisedEntry("c", "b", 3), raisedEntry("d", "main", 4)}}
 	m := &fakeMerger{conflict: map[string]bool{"b": true}}
-	out := f.Reflow(context.Background(), nil, m, nil, "main", time.Unix(200, 0))
+	out := f.Reflow(context.Background(), nil, m, nil, "main", time.Unix(200, 0), nil, 0)
 	if got := len(m.calls); got != 3 || m.calls[0] != "a<-main" || m.calls[1] != "b<-a" || m.calls[2] != "d<-main" {
 		t.Fatalf("calls = %v", m.calls)
 	}
@@ -48,7 +48,7 @@ func TestReflowInStackOrderStopsAtConflict(t *testing.T) {
 func TestReflowMovesOntoDefaultWhenBaseMerged(t *testing.T) {
 	f := File{Entries: []Entry{raisedEntry("a", "main", 1), raisedEntry("b", "a", 2)}}
 	m := &fakeMerger{}
-	f.Reflow(context.Background(), map[string]Remote{"a": {Merged: true}}, m, nil, "main", time.Unix(200, 0))
+	f.Reflow(context.Background(), map[string]Remote{"a": {Merged: true}}, m, nil, "main", time.Unix(200, 0), nil, 0)
 	if len(m.calls) != 1 || m.calls[0] != "b<-main" || f.Entries[1].Base != "main" {
 		t.Fatalf("calls %v base %s", m.calls, f.Entries[1].Base)
 	}
@@ -57,7 +57,7 @@ func TestReflowMovesOntoDefaultWhenBaseMerged(t *testing.T) {
 func TestReflowSkipsUnraised(t *testing.T) {
 	f := File{Entries: []Entry{ent("a", "main")}}
 	m := &fakeMerger{}
-	f.Reflow(context.Background(), nil, m, nil, "main", time.Now())
+	f.Reflow(context.Background(), nil, m, nil, "main", time.Now(), nil, 0)
 	if len(m.calls) != 0 {
 		t.Fatalf("calls %v", m.calls)
 	}
@@ -137,4 +137,41 @@ func remoteTip(t *testing.T, dir, b string) string {
 		t.Fatal(err)
 	}
 	return string(out)
+}
+
+type fakeResolver struct {
+	m     *fakeMerger
+	fixAt int
+	calls []Conflict
+}
+
+func (r *fakeResolver) Resolve(_ context.Context, c Conflict) error {
+	r.calls = append(r.calls, c)
+	if len(r.calls) == r.fixAt {
+		delete(r.m.conflict, c.Branch)
+	}
+	return nil
+}
+
+func TestReflowAgentResolvesConflictThenResumes(t *testing.T) {
+	f := File{Entries: []Entry{raisedEntry("a", "main", 1), raisedEntry("b", "a", 2)}}
+	m := &fakeMerger{conflict: map[string]bool{"a": true}}
+	r := &fakeResolver{m: m, fixAt: 1}
+	f.Reflow(context.Background(), nil, m, nil, "main", time.Unix(200, 0), r, 2)
+	if len(r.calls) != 1 || r.calls[0].Branch != "a" || f.Entries[0].State != "" || f.Entries[0].Resolves != 0 {
+		t.Fatalf("calls %+v entry %+v", r.calls, f.Entries[0])
+	}
+	if got := m.calls[len(m.calls)-1]; got != "b<-a" {
+		t.Fatalf("reflow did not resume: %v", m.calls)
+	}
+}
+
+func TestReflowAgentGivesUpAfterAttempts(t *testing.T) {
+	f := File{Entries: []Entry{raisedEntry("a", "main", 1), raisedEntry("b", "a", 2)}}
+	m := &fakeMerger{conflict: map[string]bool{"a": true}}
+	r := &fakeResolver{m: m}
+	f.Reflow(context.Background(), nil, m, nil, "main", time.Unix(200, 0), r, 2)
+	if len(r.calls) != 2 || f.Entries[0].State != StateNeedsEngineer || f.Entries[1].State != "" {
+		t.Fatalf("calls %d entries %+v", len(r.calls), f.Entries)
+	}
 }

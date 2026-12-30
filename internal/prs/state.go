@@ -44,6 +44,8 @@ type Entry struct {
 	Changes []Change `json:"changes,omitempty"`
 	// Reflows are the merges fp made into the branch, oldest first.
 	Reflows []Change `json:"reflows,omitempty"`
+	// Resolves counts agent attempts at the current reflow conflict.
+	Resolves int `json:"resolves,omitempty"`
 }
 
 // Seen is the observable state of a pull request, compared between evaluations.

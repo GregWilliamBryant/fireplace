@@ -36,7 +36,10 @@ type Raiser struct {
 	Verify Verifier
 	// Merge, when set, reflows changes through the stack at each evaluation.
 	Merge Merger
-	Now   func() time.Time
+	// Resolve, when set, resolves a reflow conflict, up to MaxResolve attempts.
+	Resolve    Resolver
+	MaxResolve int
+	Now        func() time.Time
 	// Retry clears the failures of entries that gave up, so that an explicit
 	// request tries them again.
 	Retry bool
@@ -136,7 +139,7 @@ func (r *Raiser) Run(ctx context.Context) (Result, error) {
 		f.Reconcile(remote, r.Now())
 		if r.Merge != nil {
 			if def, err := r.Merge.Default(ctx); err == nil {
-				res.Reflowed = f.Reflow(ctx, remote, r.Merge, r.Verify, def, r.Now())
+				res.Reflowed = f.Reflow(ctx, remote, r.Merge, r.Verify, def, r.Now(), r.Resolve, r.MaxResolve)
 			} else {
 				r.cause(&res, err.Error())
 			}
